@@ -68,6 +68,13 @@ class UpdateCheckWorker(QThread):
                     self.checkFinished.emit(has_update, latest_v, notes, download_url, "")
                 else:
                     self.checkFinished.emit(False, APP_VERSION, "", "", f"HTTP {response.status}")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                # 404 on /releases/latest means no newer release has been published yet.
+                # Current running version is up-to-date!
+                self.checkFinished.emit(False, APP_VERSION, "Initial official release.", "", "")
+            else:
+                self.checkFinished.emit(False, APP_VERSION, "", "", f"HTTP {e.code}: {e.reason}")
         except urllib.error.URLError as e:
             self.checkFinished.emit(False, APP_VERSION, "", "", str(e.reason))
         except Exception as e:
