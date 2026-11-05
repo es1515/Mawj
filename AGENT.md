@@ -52,6 +52,7 @@ Sound spectrum/
 │   │   ├── __init__.py
 │   │   ├── audio_processor.py # تحليل الصوت، استخراج FFT، حساب الترددات
 │   │   ├── video_engine.py    # تصدير الفيديو ودمج الخلفية والصوت عبر FFmpeg
+│   │   ├── video_player.py    # فك تشفير وتزامن إطارات الفيديو الحركية
 │   │   └── subtitle_engine.py # معالجة الترجمة والـ Speech-to-Text وتوليد SRT
 │   ├── visualizers/         # محركات رسم وتصميم أشكال الموجات المختلفة
 │   │   ├── __init__.py

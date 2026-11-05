@@ -114,7 +114,8 @@ Mawj/
 │   ├── core/
 │   │   ├── audio_processor.py   # FFT spectrum & audio analysis engine
 │   │   ├── subtitle_engine.py   # Whisper AI STT, VAD & subtitle renderer
-│   │   └── video_engine.py      # 60 FPS renderer & moving video overlay pipe
+│   │   ├── video_engine.py      # 60 FPS renderer & moving video overlay pipe
+│   │   └── video_player.py      # Hardware-accelerated synchronized video decoder
 │   ├── gui/
 │   │   ├── main_window.py       # Main application window & workspace
 │   │   ├── title_bar.py         # Custom frameless glass title bar
