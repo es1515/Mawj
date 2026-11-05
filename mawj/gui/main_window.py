@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
     QSplitter, QFrame, QSizeGrip
 )
 from PyQt6.QtGui import QIcon
-from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput, QVideoSink, QVideoFrame
 
 from mawj.config import (
     APP_NAME, APP_SUBTITLE,
@@ -20,7 +20,6 @@ from mawj.config import (
 )
 from mawj.core.audio_processor import AudioProcessor
 from mawj.core.subtitle_engine import SubtitleEngine
-from mawj.core.video_player import VideoBackgroundPlayer
 from mawj.gui.title_bar import CustomTitleBar
 from mawj.gui.canvas_view import CanvasView
 from mawj.gui.controls_panel import ControlsPanel
@@ -48,23 +47,24 @@ class MainWindow(QMainWindow):
         self.vis_settings = VisualizerSettings()
         self.sub_settings = SubtitleSettings()
 
-        # Audio Playback Engine
+        # Primary Audio & Video Playback Engine (Hardware-locked synchronized playback)
         self.player = QMediaPlayer(self)
         self.audio_output = QAudioOutput(self)
         self.player.setAudioOutput(self.audio_output)
         self.audio_output.setVolume(1.0)
+        self.video_sink = QVideoSink(self)
+        self.player.setVideoSink(self.video_sink)
+        self.video_sink.videoFrameChanged.connect(self._on_video_frame_changed)
         self.player.positionChanged.connect(self._on_player_position_changed)
         self.player.durationChanged.connect(self._on_player_duration_changed)
 
-        # Synchronized Moving Video Background Player (PyAV Engine)
-        self.video_bg_player = VideoBackgroundPlayer(self)
+        # Secondary Video Player (for separate background video when custom audio file is loaded)
+        self.bg_player = QMediaPlayer(self)
+        self.bg_video_sink = QVideoSink(self)
+        self.bg_player.setVideoSink(self.bg_video_sink)
+        self.bg_video_sink.videoFrameChanged.connect(self._on_video_frame_changed)
 
         self._init_ui()
-
-        # Connect video player after canvas and UI are fully initialized
-        self.video_bg_player.frameReady.connect(self.canvas.set_live_frame)
-        self.video_bg_player.dimensionsDetected.connect(self._on_image_dimensions_detected)
-
         self.set_language("en")
 
     def _init_ui(self):
@@ -161,14 +161,14 @@ class MainWindow(QMainWindow):
         right_container = QWidget()
         right_vbox = QVBoxLayout(right_container)
         right_vbox.setContentsMargins(0, 0, 0, 0)
-        right_vbox.setSpacing(6)
+        right_vbox.setSpacing(4)
 
-        # Prominent Action Bar above tabs:
+        # Prominent Action Bar above tabs with balanced edge margins
         # [ 📖 دليل واستخدام البرنامج ]  [ 🔄 فحص التحديثات ]
         action_bar = QFrame()
         action_layout = QHBoxLayout(action_bar)
-        action_layout.setContentsMargins(0, 0, 0, 0)
-        action_layout.setSpacing(8)
+        action_layout.setContentsMargins(6, 2, 6, 6)
+        action_layout.setSpacing(10)
 
         self.btn_panel_guide = QPushButton("📖 Guide & Info")
         self.btn_panel_guide.setObjectName("panelBtnGuide")
@@ -278,6 +278,12 @@ class MainWindow(QMainWindow):
         self.panel_export.update_translations(lang)
 
     def _on_audio_loaded(self, path: str):
+        # If user loaded a video file into audio source, handle with full video pipeline
+        ext = os.path.splitext(path)[1].lower() if path else ""
+        if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
+            self._on_video_loaded(path)
+            return
+
         self.audio_processor.load_file(path)
         self.panel_subtitles.set_audio_path(path)
         self.panel_controls.set_audio_info(os.path.basename(path), self.audio_processor.duration)
@@ -288,18 +294,22 @@ class MainWindow(QMainWindow):
         self.canvas.update()
 
     def _on_video_loaded(self, path: str):
-        # Video file loaded: extract audio and use video as background
+        # Video file loaded: extract audio for spectrum calculations and use video as background
         self.audio_processor.load_file(path)
         self.panel_subtitles.set_audio_path(path)
         self.panel_controls.set_audio_info(os.path.basename(path), self.audio_processor.duration)
         self.title_bar.set_media_title(os.path.basename(path), f"{self.audio_processor.duration:.1f}s")
         
-        # Stream live moving frames via PyAV
-        self.video_bg_player.load_video(path)
+        # Load first frame into canvas
         self.canvas.set_background_image(path)
         self.panel_controls.set_bg_info(os.path.basename(path))
         self.panel_export.set_background_path(path)
         
+        # Stop any secondary player
+        self.bg_player.stop()
+        self.bg_player.setSource(QUrl())
+
+        # Point primary player to video directly for 100% hardware-locked audio & video sync
         self.player.setSource(QUrl.fromLocalFile(path))
         self.slider_time.setValue(0)
         self.canvas.set_playback_time(0.0)
@@ -308,12 +318,23 @@ class MainWindow(QMainWindow):
     def _on_background_loaded(self, path: str):
         ext = os.path.splitext(path)[1].lower() if path else ""
         if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
-            self.video_bg_player.load_video(path)
+            curr_src = self.player.source().toLocalFile() if self.player.source() else ""
+            if not curr_src or os.path.abspath(curr_src).lower() != os.path.abspath(path).lower():
+                self.bg_player.setSource(QUrl.fromLocalFile(path))
         else:
-            self.video_bg_player.close()
+            self.bg_player.stop()
+            self.bg_player.setSource(QUrl())
+
         self.canvas.set_background_image(path)
         self.panel_controls.set_bg_info(os.path.basename(path))
         self.panel_export.set_background_path(path)
+
+    def _on_video_frame_changed(self, frame: QVideoFrame):
+        """Called by QVideoSink directly on each decoded video frame in hardware sync."""
+        if frame.isValid():
+            qimg = frame.toImage()
+            if not qimg.isNull():
+                self.canvas.set_live_frame(qimg)
 
     def _on_audio_cleared(self):
         self.player.stop()
@@ -331,7 +352,8 @@ class MainWindow(QMainWindow):
         self.canvas.update()
 
     def _on_background_cleared(self):
-        self.video_bg_player.close()
+        self.bg_player.stop()
+        self.bg_player.setSource(QUrl())
         self.canvas.set_background_image(None)
         self.panel_export.set_background_path(None)
         self.canvas.update()
@@ -353,16 +375,19 @@ class MainWindow(QMainWindow):
     def _toggle_playback(self):
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
-            self.video_bg_player.pause()
+            if self.bg_player.source().isValid():
+                self.bg_player.pause()
             self.btn_play.setText("▶")
         else:
             self.player.play()
-            self.video_bg_player.play()
+            if self.bg_player.source().isValid():
+                self.bg_player.play()
             self.btn_play.setText("❚❚")
 
     def _stop_playback(self):
         self.player.stop()
-        self.video_bg_player.stop()
+        if self.bg_player.source().isValid():
+            self.bg_player.stop()
         self.btn_play.setText("▶")
         self.slider_time.setValue(0)
         self.canvas.set_playback_time(0.0)
@@ -371,6 +396,12 @@ class MainWindow(QMainWindow):
         time_sec = pos_ms / 1000.0
         self.canvas.set_playback_time(time_sec)
         
+        # Keep secondary background video synchronized with primary audio
+        if self.bg_player.source().isValid() and self.bg_player.duration() > 0:
+            bg_target = pos_ms % self.bg_player.duration()
+            if abs(self.bg_player.position() - bg_target) > 100:
+                self.bg_player.setPosition(bg_target)
+
         # Update scrub slider
         total_ms = self.player.duration()
         if total_ms > 0:
@@ -389,9 +420,9 @@ class MainWindow(QMainWindow):
         if total_ms > 0:
             target_ms = int((slider_val / 1000.0) * total_ms)
             self.player.setPosition(target_ms)
-            target_sec = target_ms / 1000.0
-            self.video_bg_player.seek(target_sec)
-            self.canvas.set_playback_time(target_sec)
+            if self.bg_player.source().isValid() and self.bg_player.duration() > 0:
+                self.bg_player.setPosition(target_ms % self.bg_player.duration())
+            self.canvas.set_playback_time(target_ms / 1000.0)
 
     def _update_time_label(self, curr_ms: int, total_ms: int):
         curr_s = curr_ms // 1000
@@ -401,10 +432,12 @@ class MainWindow(QMainWindow):
         self.lbl_time.setText(f"{c_min:02d}:{c_sec:02d} / {t_min:02d}:{t_sec:02d}")
 
     def closeEvent(self, event):
-        """Clean up background threads on window close."""
+        """Clean up media players on window close."""
         try:
-            self.video_bg_player.close()
+            self.player.stop()
+            self.bg_player.stop()
         except Exception:
             pass
         super().closeEvent(event)
+
 

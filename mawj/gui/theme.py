@@ -503,7 +503,7 @@ QPushButton#btnClearMedia:hover {
 }
 
 /* Title Bar & Panel Updates / Guide Buttons */
-QPushButton#titleBtnUpdates, QPushButton#panelBtnUpdates {
+QPushButton#titleBtnUpdates {
     background: rgba(0, 242, 254, 0.12);
     border: 1px solid rgba(0, 242, 254, 0.4);
     border-radius: 6px;
@@ -512,7 +512,22 @@ QPushButton#titleBtnUpdates, QPushButton#panelBtnUpdates {
     font-weight: 700;
     padding: 0 10px;
 }
-QPushButton#titleBtnUpdates:hover, QPushButton#panelBtnUpdates:hover {
+QPushButton#titleBtnUpdates:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #00F2FE, stop:1 #38BDF8);
+    color: #0B0E17;
+    border-color: #00F2FE;
+}
+
+QPushButton#panelBtnUpdates {
+    background: rgba(0, 242, 254, 0.10);
+    border: 1px solid rgba(0, 242, 254, 0.35);
+    border-radius: 7px;
+    color: #00F2FE;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 12px;
+}
+QPushButton#panelBtnUpdates:hover {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #00F2FE, stop:1 #38BDF8);
     color: #0B0E17;
     border-color: #00F2FE;
@@ -520,12 +535,12 @@ QPushButton#titleBtnUpdates:hover, QPushButton#panelBtnUpdates:hover {
 
 QPushButton#panelBtnGuide {
     background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 7px;
     color: #E2E8F0;
     font-size: 11px;
     font-weight: 600;
-    padding: 0 10px;
+    padding: 5px 12px;
 }
 QPushButton#panelBtnGuide:hover {
     background: rgba(255, 255, 255, 0.12);

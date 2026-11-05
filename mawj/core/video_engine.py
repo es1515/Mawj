@@ -183,36 +183,76 @@ class VideoEngine:
 
         # Prepare audio source
         audio_src = audio_processor.file_path
-        ext = os.path.splitext(audio_src)[1].lower()
-        if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
-            audio_src = audio_processor.extract_audio_from_video(audio_src)
+        
+        # Check if background video is the exact same source as audio (e.g. user loaded a video file)
+        is_same_source = False
+        if is_bg_video and background_path and audio_src:
+            try:
+                if os.path.samefile(background_path, audio_src):
+                    is_same_source = True
+            except Exception:
+                if os.path.abspath(background_path).lower() == os.path.abspath(audio_src).lower():
+                    is_same_source = True
+
+        if not is_same_source and audio_src:
+            ext = os.path.splitext(audio_src)[1].lower()
+            if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
+                audio_src = audio_processor.extract_audio_from_video(audio_src)
 
         # Build FFmpeg command
         if is_bg_video:
-            # Full moving video background with transparent overlay stream
-            ffmpeg_cmd = [
-                "ffmpeg", "-y",
-                "-loglevel", "error",
-                "-i", background_path,
-                "-f", "rawvideo",
-                "-vcodec", "rawvideo",
-                "-s", f"{width}x{height}",
-                "-pix_fmt", "bgra",
-                "-r", str(fps),
-                "-i", "-",  # Stdin transparent overlay stream
-                "-i", audio_src,
-                "-filter_complex", f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1[bg];[bg][1:v]overlay=0:0[outv]",
-                "-map", "[outv]",
-                "-map", "2:a",
-                "-c:v", "libx264",
-                "-pix_fmt", "yuv420p",
-                "-preset", "veryfast",
-                "-b:v", f"{export_settings.bitrate_kbps}k",
-                "-c:a", "aac",
-                "-b:a", "192k",
-                "-shortest",
-                output_path
-            ]
+            if is_same_source:
+                # Video file with its own native audio: map 0:v and 0:a directly for 100% native synchronization!
+                ffmpeg_cmd = [
+                    "ffmpeg", "-y",
+                    "-loglevel", "error",
+                    "-i", background_path,
+                    "-f", "rawvideo",
+                    "-vcodec", "rawvideo",
+                    "-s", f"{width}x{height}",
+                    "-pix_fmt", "bgra",
+                    "-r", str(fps),
+                    "-i", "-",  # Stdin transparent overlay stream
+                    "-filter_complex", f"[0:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1[bg];[bg][1:v]overlay=0:0[outv]",
+                    "-map", "[outv]",
+                    "-map", "0:a?",
+                    "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p",
+                    "-preset", "veryfast",
+                    "-b:v", f"{export_settings.bitrate_kbps}k",
+                    "-c:a", "aac",
+                    "-b:a", "192k",
+                    "-af", "aresample=async=1000",
+                    "-shortest",
+                    output_path
+                ]
+            else:
+                # Separate background video with custom audio track: loops background seamlessly if needed
+                ffmpeg_cmd = [
+                    "ffmpeg", "-y",
+                    "-loglevel", "error",
+                    "-stream_loop", "-1",
+                    "-i", background_path,
+                    "-f", "rawvideo",
+                    "-vcodec", "rawvideo",
+                    "-s", f"{width}x{height}",
+                    "-pix_fmt", "bgra",
+                    "-r", str(fps),
+                    "-i", "-",  # Stdin transparent overlay stream
+                    "-i", audio_src,
+                    "-filter_complex", f"[0:v]fps={fps},scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1[bg];[bg][1:v]overlay=0:0[outv]",
+                    "-map", "[outv]",
+                    "-map", "2:a",
+                    "-c:v", "libx264",
+                    "-pix_fmt", "yuv420p",
+                    "-preset", "veryfast",
+                    "-b:v", f"{export_settings.bitrate_kbps}k",
+                    "-c:a", "aac",
+                    "-b:a", "192k",
+                    "-af", "aresample=async=1000",
+                    "-shortest",
+                    output_path
+                ]
         else:
             ffmpeg_cmd = [
                 "ffmpeg", "-y",
