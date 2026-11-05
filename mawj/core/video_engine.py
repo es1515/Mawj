@@ -1,0 +1,286 @@
+"""
+High-Performance Video Rendering Engine for Mawj (مَوْج)
+Streams rendered visualizer frames directly into FFmpeg via memory pipe.
+Supports Image and Video backgrounds, hardware acceleration, and audio multiplexing.
+"""
+
+import os
+import subprocess
+from typing import Callable, Optional
+import numpy as np
+
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QPainter, QImage, QColor
+
+from mawj.config import VisualizerSettings, SubtitleSettings, ExportSettings, PRESET_GRADIENTS
+from mawj.core.audio_processor import AudioProcessor
+from mawj.core.subtitle_engine import SubtitleEngine
+from mawj.visualizers import get_visualizer
+
+
+class VideoEngine:
+    """Renders composite visualizer and subtitles to MP4 video using FFmpeg stream pipe."""
+
+    def __init__(self):
+        self._cancel_requested = False
+
+    def cancel(self):
+        self._cancel_requested = True
+
+    def render_frame_to_image(
+        self,
+        width: int,
+        height: int,
+        time_sec: float,
+        spectrum: np.ndarray,
+        vis_settings: VisualizerSettings,
+        sub_settings: SubtitleSettings,
+        sub_engine: Optional[SubtitleEngine] = None,
+        bg_image: Optional[QImage] = None,
+        is_transparent_overlay: bool = False
+    ) -> QImage:
+        """Render a single composite frame to a QImage."""
+        canvas_rect = QRectF(0, 0, width, height)
+        frame_img = QImage(width, height, QImage.Format.Format_ARGB32_Premultiplied)
+
+        if is_transparent_overlay:
+            frame_img.fill(QColor(0, 0, 0, 0))  # Transparent alpha canvas for video overlay
+        else:
+            frame_img.fill(QColor("#0B0C12"))
+
+        painter = QPainter(frame_img)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+
+        # 1. Background (Only when not transparent overlay)
+        if not is_transparent_overlay:
+            if bg_image is not None and not bg_image.isNull():
+                img_w = bg_image.width()
+                img_h = bg_image.height()
+                if img_w > 0 and img_h > 0:
+                    scale = max(canvas_rect.width() / img_w, canvas_rect.height() / img_h)
+                    draw_w = img_w * scale
+                    draw_h = img_h * scale
+                    draw_x = canvas_rect.center().x() - draw_w / 2.0
+                    draw_y = canvas_rect.center().y() - draw_h / 2.0
+                    painter.drawImage(QRectF(draw_x, draw_y, draw_w, draw_h), bg_image)
+            else:
+                # Elegant dark glass gradient
+                from PyQt6.QtGui import QLinearGradient
+                grad = QLinearGradient(0, 0, width, height)
+                grad.setColorAt(0.0, QColor("#0D0E15"))
+                grad.setColorAt(0.5, QColor("#141724"))
+                grad.setColorAt(1.0, QColor("#090A10"))
+                painter.fillRect(canvas_rect, grad)
+
+                # Subtle studio vignette / ambient light
+                painter.setPen(Qt.PenStyle.NoPen)
+                center_x = width / 2.0
+                center_y = height / 2.0
+                from PyQt6.QtGui import QRadialGradient
+                radial = QRadialGradient(center_x, center_y, max(width, height) * 0.7)
+                radial.setColorAt(0.0, QColor(0, 242, 254, 20))
+                radial.setColorAt(1.0, QColor(0, 0, 0, 160))
+                painter.fillRect(canvas_rect, radial)
+
+        # 2. Audio Visualizer Waveform (only if enabled)
+        if vis_settings.enabled:
+            vis = get_visualizer(vis_settings.style)
+            
+            # Determine wave bounding rect based on percentage settings
+            wave_w = (vis_settings.width / 100.0) * width
+            wave_h = (vis_settings.height / 100.0) * height
+            center_x = (vis_settings.pos_x / 100.0) * width
+            center_y = (vis_settings.pos_y / 100.0) * height
+            
+            wave_rect = QRectF(
+                center_x - wave_w / 2.0,
+                center_y - wave_h / 2.0,
+                wave_w,
+                wave_h
+            )
+
+            # Color palette
+            color_hexes = PRESET_GRADIENTS.get(vis_settings.color_preset, {}).get("colors", vis_settings.custom_colors)
+            qcolors = [QColor(h) for h in color_hexes]
+
+            vis.render(
+                painter=painter,
+                rect=wave_rect,
+                spectrum=spectrum,
+                colors=qcolors,
+                glow=vis_settings.glow_intensity,
+                time_sec=time_sec
+            )
+
+        # 3. Subtitles
+        if sub_engine is not None and sub_settings.enabled:
+            sub_engine.render_subtitle(painter, canvas_rect, sub_settings, time_sec)
+
+        painter.end()
+        return frame_img
+
+    def render_video(
+        self,
+        audio_processor: AudioProcessor,
+        vis_settings: VisualizerSettings,
+        sub_settings: SubtitleSettings,
+        sub_engine: Optional[SubtitleEngine],
+        export_settings: ExportSettings,
+        output_path: str,
+        background_path: Optional[str] = None,
+        progress_callback: Optional[Callable[[int], None]] = None
+    ) -> bool:
+        """
+        Renders complete video using direct FFmpeg streaming pipe.
+        """
+        self._cancel_requested = False
+        
+        if audio_processor.audio_data is None:
+            raise ValueError("No audio loaded in processor.")
+
+        width = export_settings.width
+        height = export_settings.height
+        fps = export_settings.fps
+        duration = audio_processor.duration
+        total_frames = int(np.ceil(duration * fps))
+
+        if total_frames <= 0:
+            raise ValueError("Audio duration is 0 seconds.")
+
+        # Detect if background is a moving video or a static image
+        is_bg_video = False
+        bg_image: Optional[QImage] = None
+        if background_path and os.path.exists(background_path):
+            ext = os.path.splitext(background_path)[1].lower()
+            if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
+                is_bg_video = True
+            else:
+                bg_image = QImage(background_path)
+
+        # Scale static background if loaded
+        if bg_image is not None and not bg_image.isNull():
+            bg_image = bg_image.scaled(
+                width, height,
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.SmoothTransformation
+            )
+            # Crop to exact dimensions
+            if bg_image.width() != width or bg_image.height() != height:
+                crop_x = (bg_image.width() - width) // 2
+                crop_y = (bg_image.height() - height) // 2
+                bg_image = bg_image.copy(crop_x, crop_y, width, height)
+
+        # Precompute all spectrum frames if waveform is enabled
+        if vis_settings.enabled:
+            spectrum_frames = audio_processor.precompute_all_frames(
+                fps=fps,
+                num_bars=vis_settings.bar_count,
+                smoothness=vis_settings.smoothness
+            )
+        else:
+            spectrum_frames = [np.zeros(vis_settings.bar_count, dtype=np.float32) for _ in range(total_frames)]
+
+        # Prepare audio source
+        audio_src = audio_processor.file_path
+        ext = os.path.splitext(audio_src)[1].lower()
+        if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
+            audio_src = audio_processor.extract_audio_from_video(audio_src)
+
+        # Build FFmpeg command
+        if is_bg_video:
+            # Full moving video background with transparent overlay stream
+            ffmpeg_cmd = [
+                "ffmpeg", "-y",
+                "-loglevel", "error",
+                "-i", background_path,
+                "-f", "rawvideo",
+                "-vcodec", "rawvideo",
+                "-s", f"{width}x{height}",
+                "-pix_fmt", "argb",
+                "-r", str(fps),
+                "-i", "-",  # Stdin transparent overlay stream
+                "-i", audio_src,
+                "-filter_complex", f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1[bg];[bg][1:v]overlay=0:0[outv]",
+                "-map", "[outv]",
+                "-map", "2:a",
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                "-preset", "veryfast",
+                "-b:v", f"{export_settings.bitrate_kbps}k",
+                "-c:a", "aac",
+                "-b:a", "192k",
+                "-shortest",
+                output_path
+            ]
+        else:
+            ffmpeg_cmd = [
+                "ffmpeg", "-y",
+                "-loglevel", "error",
+                "-f", "rawvideo",
+                "-vcodec", "rawvideo",
+                "-s", f"{width}x{height}",
+                "-pix_fmt", "argb",
+                "-r", str(fps),
+                "-i", "-",  # Read from stdin
+                "-i", audio_src,
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                "-preset", "veryfast",
+                "-b:v", f"{export_settings.bitrate_kbps}k",
+                "-c:a", "aac",
+                "-b:a", "192k",
+                "-shortest",
+                output_path
+            ]
+
+        proc = subprocess.Popen(
+            ffmpeg_cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE
+        )
+
+        try:
+            report_step = max(1, total_frames // 100)
+
+            for frame_idx in range(total_frames):
+                if self._cancel_requested:
+                    proc.kill()
+                    return False
+
+                time_sec = frame_idx / float(fps)
+                spectrum = spectrum_frames[frame_idx]
+
+                frame_img = self.render_frame_to_image(
+                    width=width,
+                    height=height,
+                    time_sec=time_sec,
+                    spectrum=spectrum,
+                    vis_settings=vis_settings,
+                    sub_settings=sub_settings,
+                    sub_engine=sub_engine,
+                    bg_image=None if is_bg_video else bg_image,
+                    is_transparent_overlay=is_bg_video
+                )
+
+                # Send raw bytes to ffmpeg stdin
+                # QImage Format_ARGB32_Premultiplied matches -pix_fmt argb in FFmpeg on Windows little-endian
+                raw_bytes = frame_img.bits().asstring(width * height * 4)
+                proc.stdin.write(raw_bytes)
+
+                if progress_callback and (frame_idx % report_step == 0 or frame_idx == total_frames - 1):
+                    progress_callback(int((frame_idx + 1) / total_frames * 100))
+
+            proc.stdin.close()
+            proc.wait()
+
+            if proc.returncode != 0:
+                err = proc.stderr.read().decode("utf-8", errors="replace")
+                raise RuntimeError(f"FFmpeg encoding error: {err}")
+
+            return os.path.exists(output_path) and os.path.getsize(output_path) > 0
+
+        except Exception as e:
+            proc.kill()
+            raise e

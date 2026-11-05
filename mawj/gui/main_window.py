@@ -1,0 +1,327 @@
+"""
+Main Window for Mawj (مَوْج)
+Features custom frameless title bar, live interactive preview canvas,
+and bilingual controls.
+"""
+
+import os
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QPushButton, QTabWidget, QSlider, QStatusBar, QApplication,
+    QSplitter, QFrame, QSizeGrip
+)
+from PyQt6.QtGui import QIcon
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput, QVideoSink, QVideoFrame
+
+from mawj.config import (
+    APP_NAME, APP_SUBTITLE,
+    TRANSLATIONS, VisualizerSettings, SubtitleSettings
+)
+from mawj.core.audio_processor import AudioProcessor
+from mawj.core.subtitle_engine import SubtitleEngine
+from mawj.gui.title_bar import CustomTitleBar
+from mawj.gui.canvas_view import CanvasView
+from mawj.gui.controls_panel import ControlsPanel
+from mawj.gui.subtitle_panel import SubtitlePanel
+from mawj.gui.export_panel import ExportPanel
+from mawj.gui.theme import get_theme_qss
+from mawj.utils.asset_helper import get_asset_path
+from mawj.utils.font_loader import get_arabic_font, get_english_font, init_custom_fonts
+
+
+class MainWindow(QMainWindow):
+    """Main application window for Mawj."""
+
+    def __init__(self):
+        super().__init__()
+        init_custom_fonts()
+        self.current_lang = "en"  # Default English startup as requested
+
+        # Custom Frameless Window
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.Window)
+
+        # Core Engines
+        self.audio_processor = AudioProcessor()
+        self.subtitle_engine = SubtitleEngine()
+        self.vis_settings = VisualizerSettings()
+        self.sub_settings = SubtitleSettings()
+
+        # Audio & Video Playback Engine
+        self.player = QMediaPlayer(self)
+        self.audio_output = QAudioOutput(self)
+        self.player.setAudioOutput(self.audio_output)
+        self.audio_output.setVolume(1.0)
+        self.player.positionChanged.connect(self._on_player_position_changed)
+        self.player.durationChanged.connect(self._on_player_duration_changed)
+
+        # Video frame sink for real-time live preview of moving videos
+        self.video_sink = QVideoSink(self)
+        self.player.setVideoSink(self.video_sink)
+        self.video_sink.videoFrameChanged.connect(self._on_video_frame_changed)
+
+        self._init_ui()
+        self.set_language("en")
+
+    def _init_ui(self):
+        self.setWindowTitle(f"{APP_NAME} | {APP_SUBTITLE}")
+        self.resize(1280, 840)
+        self.setMinimumSize(960, 640)
+
+        # Safe Icon loading
+        ico_path = get_asset_path("logo.ico")
+        png_path = get_asset_path("logo.png")
+        if os.path.exists(ico_path):
+            self.setWindowIcon(QIcon(ico_path))
+        elif os.path.exists(png_path):
+            self.setWindowIcon(QIcon(png_path))
+
+        central_widget = QWidget(self)
+        self.setCentralWidget(central_widget)
+        main_layout = QVBoxLayout(central_widget)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        # 1. Custom Frameless Title Bar
+        self.title_bar = CustomTitleBar(self)
+        self.title_bar.languageToggled.connect(self._toggle_language)
+        self.title_bar.aboutRequested.connect(self._show_about_dialog)
+        main_layout.addWidget(self.title_bar)
+
+        # Body Container
+        body_widget = QWidget()
+        body_layout = QVBoxLayout(body_widget)
+        body_layout.setContentsMargins(12, 10, 12, 10)
+        body_layout.setSpacing(10)
+
+        # 2. Main Splitter Workspace
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setChildrenCollapsible(False)
+
+        # Left / Center Area: Canvas + Player Bar
+        canvas_container = QWidget()
+        canvas_vbox = QVBoxLayout(canvas_container)
+        canvas_vbox.setContentsMargins(0, 0, 0, 0)
+        canvas_vbox.setSpacing(8)
+
+        # Interactive Canvas View
+        self.canvas = CanvasView(self)
+        self.canvas.set_audio_processor(self.audio_processor)
+        self.canvas.set_subtitle_engine(self.subtitle_engine)
+        self.canvas.vis_settings = self.vis_settings
+        self.canvas.sub_settings = self.sub_settings
+        canvas_vbox.addWidget(self.canvas, 1)
+
+        # Interactive Tip Label
+        self.lbl_tip = QLabel()
+        self.lbl_tip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_tip.setStyleSheet("color: #64748B; font-size: 11px; font-style: italic;")
+        canvas_vbox.addWidget(self.lbl_tip)
+
+        # Playback Controls Bar
+        play_bar = QFrame()
+        play_bar.setObjectName("cardFrame")
+        play_layout = QHBoxLayout(play_bar)
+        play_layout.setContentsMargins(12, 6, 12, 6)
+        play_layout.setSpacing(10)
+
+        self.btn_play = QPushButton("▶")
+        self.btn_play.setObjectName("btnPlaybackPlay")
+        self.btn_play.setFixedSize(40, 36)
+        self.btn_play.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_play.clicked.connect(self._toggle_playback)
+
+        self.btn_stop = QPushButton("■")
+        self.btn_stop.setObjectName("btnPlaybackStop")
+        self.btn_stop.setFixedSize(40, 36)
+        self.btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_stop.clicked.connect(self._stop_playback)
+
+        self.slider_time = QSlider(Qt.Orientation.Horizontal)
+        self.slider_time.setRange(0, 1000)
+        self.slider_time.sliderMoved.connect(self._on_seek_moved)
+
+        self.lbl_time = QLabel("00:00 / 00:00")
+        self.lbl_time.setStyleSheet("font-family: monospace; font-size: 12px; color: #00F2FE;")
+
+        play_layout.addWidget(self.btn_play)
+        play_layout.addWidget(self.btn_stop)
+        play_layout.addWidget(self.slider_time, 1)
+        play_layout.addWidget(self.lbl_time)
+        canvas_vbox.addWidget(play_bar)
+
+        splitter.addWidget(canvas_container)
+
+        # Right Area: Tabbed Control Panels
+        self.tab_widget = QTabWidget()
+        self.tab_widget.setMinimumWidth(390)
+
+        # Tab 1: Waveform Controls
+        self.panel_controls = ControlsPanel(self.vis_settings, self)
+        self.panel_controls.audioLoaded.connect(self._on_audio_loaded)
+        self.panel_controls.videoLoaded.connect(self._on_video_loaded)
+        self.panel_controls.backgroundLoaded.connect(self._on_background_loaded)
+        self.panel_controls.settingsChanged.connect(self.canvas.update)
+        self.canvas.waveformPositionChanged.connect(self.panel_controls.sync_position_from_canvas)
+
+        # Tab 2: Subtitle Controls
+        self.panel_subtitles = SubtitlePanel(self.sub_settings, self.subtitle_engine, self)
+        self.panel_subtitles.subtitlesChanged.connect(self.canvas.update)
+        self.panel_subtitles.settingsChanged.connect(self.canvas.update)
+
+        # Tab 3: Export Controls
+        self.panel_export = ExportPanel(
+            audio_processor=self.audio_processor,
+            vis_settings=self.vis_settings,
+            sub_settings=self.sub_settings,
+            sub_engine=self.subtitle_engine,
+            parent=self
+        )
+        self.panel_export.aspectRatioChanged.connect(self.canvas.set_aspect_ratio)
+        self.canvas.imageDimensionsDetected.connect(self._on_image_dimensions_detected)
+
+        self.tab_widget.addTab(self.panel_controls, "النمط والموجة")
+        self.tab_widget.addTab(self.panel_subtitles, "الترجمة والخطوط")
+        self.tab_widget.addTab(self.panel_export, "التصدير والإنتاج")
+
+        splitter.addWidget(self.tab_widget)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+        body_layout.addWidget(splitter, 1)
+
+        # Status Bar with Size Grip for resizing
+        self.status_bar = QStatusBar()
+        self.size_grip = QSizeGrip(self)
+        self.status_bar.addPermanentWidget(self.size_grip)
+        body_layout.addWidget(self.status_bar)
+        self.status_bar.setStyleSheet("background-color: #0B0C12; color: #94A3B8; font-size: 11px;")
+        self.status_bar.showMessage("Ready")
+
+        main_layout.addWidget(body_widget, 1)
+
+    def _toggle_language(self):
+        new_lang = "en" if self.current_lang == "ar" else "ar"
+        self.set_language(new_lang)
+
+    def set_language(self, lang: str):
+        self.current_lang = lang
+        t = TRANSLATIONS[lang]
+
+        # Layout direction and dynamic font switching (Cairo for Arabic, Segoe UI for English)
+        app = QApplication.instance()
+        if lang == "ar":
+            if app:
+                app.setStyleSheet(get_theme_qss("Cairo"))
+                app.setFont(get_arabic_font(10))
+            QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+            self.tab_widget.setTabText(0, "شكل الموجة")
+            self.tab_widget.setTabText(1, "الترجمة والخطوط")
+            self.tab_widget.setTabText(2, "تصدير الفيديو")
+        else:
+            if app:
+                app.setStyleSheet(get_theme_qss("Segoe UI"))
+                app.setFont(get_english_font(10))
+            QApplication.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            self.tab_widget.setTabText(0, "Waveform")
+            self.tab_widget.setTabText(1, "Subtitles")
+            self.tab_widget.setTabText(2, "Export")
+
+        self.title_bar.set_language(lang)
+        self.lbl_tip.setText(t["preview_tip"])
+        self.status_bar.showMessage(t["status_ready"])
+
+        # Update subpanels
+        self.panel_controls.update_translations(lang)
+        self.panel_subtitles.update_translations(lang)
+        self.panel_export.update_translations(lang)
+
+    def _on_audio_loaded(self, path: str):
+        self.audio_processor.load_file(path)
+        self.panel_subtitles.set_audio_path(path)
+        self.panel_controls.set_audio_info(os.path.basename(path), self.audio_processor.duration)
+        self.title_bar.set_media_title(os.path.basename(path), f"{self.audio_processor.duration:.1f}s")
+        self.player.setSource(QUrl.fromLocalFile(path))
+        self.slider_time.setValue(0)
+        self.canvas.set_playback_time(0.0)
+        self.canvas.update()
+
+    def _on_video_loaded(self, path: str):
+        # Video file loaded: extract audio and use video as background
+        self.audio_processor.load_file(path)
+        self.panel_subtitles.set_audio_path(path)
+        self.panel_controls.set_audio_info(os.path.basename(path), self.audio_processor.duration)
+        self.title_bar.set_media_title(os.path.basename(path), f"{self.audio_processor.duration:.1f}s")
+        self.canvas.set_background_image(path)
+        self.panel_controls.set_bg_info(os.path.basename(path))
+        self.panel_export.set_background_path(path)
+        
+        # Point player directly to video so QVideoSink streams live moving video frames!
+        self.player.setSource(QUrl.fromLocalFile(path))
+        self.slider_time.setValue(0)
+        self.canvas.set_playback_time(0.0)
+        self.canvas.update()
+
+    def _on_background_loaded(self, path: str):
+        self.canvas.set_background_image(path)
+        self.panel_controls.set_bg_info(os.path.basename(path))
+        self.panel_export.set_background_path(path)
+
+    def _on_video_frame_changed(self, frame: QVideoFrame):
+        if frame.isValid():
+            qimg = frame.toImage()
+            if not qimg.isNull():
+                self.canvas.set_live_frame(qimg)
+
+    def _show_about_dialog(self):
+        from mawj.gui.about_dialog import AboutDialog
+        dlg = AboutDialog(lang=self.current_lang, parent=self)
+        dlg.exec()
+
+    def _on_image_dimensions_detected(self, w: int, h: int):
+        self.panel_export.update_custom_aspect(w, h)
+        self.canvas.set_aspect_ratio(w, h)
+
+    def _toggle_playback(self):
+        if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self.player.pause()
+            self.btn_play.setText("▶")
+        else:
+            self.player.play()
+            self.btn_play.setText("❚❚")
+
+    def _stop_playback(self):
+        self.player.stop()
+        self.btn_play.setText("▶")
+        self.slider_time.setValue(0)
+        self.canvas.set_playback_time(0.0)
+
+    def _on_player_position_changed(self, pos_ms: int):
+        time_sec = pos_ms / 1000.0
+        self.canvas.set_playback_time(time_sec)
+        
+        # Update scrub slider
+        total_ms = self.player.duration()
+        if total_ms > 0:
+            slider_pos = int((pos_ms / total_ms) * 1000)
+            self.slider_time.blockSignals(True)
+            self.slider_time.setValue(slider_pos)
+            self.slider_time.blockSignals(False)
+
+        self._update_time_label(pos_ms, total_ms)
+
+    def _on_player_duration_changed(self, duration_ms: int):
+        self._update_time_label(self.player.position(), duration_ms)
+
+    def _on_seek_moved(self, slider_val: int):
+        total_ms = self.player.duration()
+        if total_ms > 0:
+            target_ms = int((slider_val / 1000.0) * total_ms)
+            self.player.setPosition(target_ms)
+            self.canvas.set_playback_time(target_ms / 1000.0)
+
+    def _update_time_label(self, curr_ms: int, total_ms: int):
+        curr_s = curr_ms // 1000
+        tot_s = max(0, total_ms // 1000)
+        c_min, c_sec = curr_s // 60, curr_s % 60
+        t_min, t_sec = tot_s // 60, tot_s % 60
+        self.lbl_time.setText(f"{c_min:02d}:{c_sec:02d} / {t_min:02d}:{t_sec:02d}")
