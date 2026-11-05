@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
     QSplitter, QFrame, QSizeGrip
 )
 from PyQt6.QtGui import QIcon
-from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput, QVideoSink, QVideoFrame
+from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
 
 from mawj.config import (
     APP_NAME, APP_SUBTITLE,
@@ -20,6 +20,7 @@ from mawj.config import (
 )
 from mawj.core.audio_processor import AudioProcessor
 from mawj.core.subtitle_engine import SubtitleEngine
+from mawj.core.video_player import VideoBackgroundPlayer
 from mawj.gui.title_bar import CustomTitleBar
 from mawj.gui.canvas_view import CanvasView
 from mawj.gui.controls_panel import ControlsPanel
@@ -47,7 +48,7 @@ class MainWindow(QMainWindow):
         self.vis_settings = VisualizerSettings()
         self.sub_settings = SubtitleSettings()
 
-        # Audio & Video Playback Engine
+        # Audio Playback Engine
         self.player = QMediaPlayer(self)
         self.audio_output = QAudioOutput(self)
         self.player.setAudioOutput(self.audio_output)
@@ -55,12 +56,15 @@ class MainWindow(QMainWindow):
         self.player.positionChanged.connect(self._on_player_position_changed)
         self.player.durationChanged.connect(self._on_player_duration_changed)
 
-        # Video frame sink for real-time live preview of moving videos
-        self.video_sink = QVideoSink(self)
-        self.player.setVideoSink(self.video_sink)
-        self.video_sink.videoFrameChanged.connect(self._on_video_frame_changed)
+        # Synchronized Moving Video Background Player (PyAV Engine)
+        self.video_bg_player = VideoBackgroundPlayer(self)
 
         self._init_ui()
+
+        # Connect video player after canvas and UI are fully initialized
+        self.video_bg_player.frameReady.connect(self.canvas.set_live_frame)
+        self.video_bg_player.dimensionsDetected.connect(self._on_image_dimensions_detected)
+
         self.set_language("en")
 
     def _init_ui(self):
@@ -86,6 +90,7 @@ class MainWindow(QMainWindow):
         self.title_bar = CustomTitleBar(self)
         self.title_bar.languageToggled.connect(self._toggle_language)
         self.title_bar.aboutRequested.connect(self._show_about_dialog)
+        self.title_bar.updatesRequested.connect(self._show_updates_dialog)
         main_layout.addWidget(self.title_bar)
 
         # Body Container
@@ -152,7 +157,35 @@ class MainWindow(QMainWindow):
 
         splitter.addWidget(canvas_container)
 
-        # Right Area: Tabbed Control Panels
+        # Right Area: Container with Prominent Header Action Bar + Tabbed Control Panels
+        right_container = QWidget()
+        right_vbox = QVBoxLayout(right_container)
+        right_vbox.setContentsMargins(0, 0, 0, 0)
+        right_vbox.setSpacing(6)
+
+        # Prominent Action Bar above tabs:
+        # [ 📖 دليل واستخدام البرنامج ]  [ 🔄 فحص التحديثات ]
+        action_bar = QFrame()
+        action_layout = QHBoxLayout(action_bar)
+        action_layout.setContentsMargins(0, 0, 0, 0)
+        action_layout.setSpacing(8)
+
+        self.btn_panel_guide = QPushButton("📖 Guide & Info")
+        self.btn_panel_guide.setObjectName("panelBtnGuide")
+        self.btn_panel_guide.setFixedHeight(34)
+        self.btn_panel_guide.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_panel_guide.clicked.connect(self._show_about_dialog)
+
+        self.btn_panel_updates = QPushButton("🔄 Check for Updates")
+        self.btn_panel_updates.setObjectName("panelBtnUpdates")
+        self.btn_panel_updates.setFixedHeight(34)
+        self.btn_panel_updates.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_panel_updates.clicked.connect(self._show_updates_dialog)
+
+        action_layout.addWidget(self.btn_panel_guide, 1)
+        action_layout.addWidget(self.btn_panel_updates, 1)
+        right_vbox.addWidget(action_bar)
+
         self.tab_widget = QTabWidget()
         self.tab_widget.setMinimumWidth(390)
 
@@ -161,6 +194,8 @@ class MainWindow(QMainWindow):
         self.panel_controls.audioLoaded.connect(self._on_audio_loaded)
         self.panel_controls.videoLoaded.connect(self._on_video_loaded)
         self.panel_controls.backgroundLoaded.connect(self._on_background_loaded)
+        self.panel_controls.audioCleared.connect(self._on_audio_cleared)
+        self.panel_controls.backgroundCleared.connect(self._on_background_cleared)
         self.panel_controls.settingsChanged.connect(self.canvas.update)
         self.canvas.waveformPositionChanged.connect(self.panel_controls.sync_position_from_canvas)
 
@@ -180,11 +215,13 @@ class MainWindow(QMainWindow):
         self.panel_export.aspectRatioChanged.connect(self.canvas.set_aspect_ratio)
         self.canvas.imageDimensionsDetected.connect(self._on_image_dimensions_detected)
 
-        self.tab_widget.addTab(self.panel_controls, "النمط والموجة")
-        self.tab_widget.addTab(self.panel_subtitles, "الترجمة والخطوط")
-        self.tab_widget.addTab(self.panel_export, "التصدير والإنتاج")
+        self.tab_widget.addTab(self.panel_controls, "Waveform")
+        self.tab_widget.addTab(self.panel_subtitles, "Subtitles")
+        self.tab_widget.addTab(self.panel_export, "Export")
 
-        splitter.addWidget(self.tab_widget)
+        right_vbox.addWidget(self.tab_widget, 1)
+        splitter.addWidget(right_container)
+
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
         body_layout.addWidget(splitter, 1)
@@ -226,6 +263,11 @@ class MainWindow(QMainWindow):
             self.tab_widget.setTabText(1, "Subtitles")
             self.tab_widget.setTabText(2, "Export")
 
+        if hasattr(self, "btn_panel_guide"):
+            self.btn_panel_guide.setText("📖 " + t["guide_button"])
+        if hasattr(self, "btn_panel_updates"):
+            self.btn_panel_updates.setText("🔄 " + t["check_updates"])
+
         self.title_bar.set_language(lang)
         self.lbl_tip.setText(t["preview_tip"])
         self.status_bar.showMessage(t["status_ready"])
@@ -251,30 +293,57 @@ class MainWindow(QMainWindow):
         self.panel_subtitles.set_audio_path(path)
         self.panel_controls.set_audio_info(os.path.basename(path), self.audio_processor.duration)
         self.title_bar.set_media_title(os.path.basename(path), f"{self.audio_processor.duration:.1f}s")
+        
+        # Stream live moving frames via PyAV
+        self.video_bg_player.load_video(path)
         self.canvas.set_background_image(path)
         self.panel_controls.set_bg_info(os.path.basename(path))
         self.panel_export.set_background_path(path)
         
-        # Point player directly to video so QVideoSink streams live moving video frames!
         self.player.setSource(QUrl.fromLocalFile(path))
         self.slider_time.setValue(0)
         self.canvas.set_playback_time(0.0)
         self.canvas.update()
 
     def _on_background_loaded(self, path: str):
+        ext = os.path.splitext(path)[1].lower() if path else ""
+        if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
+            self.video_bg_player.load_video(path)
+        else:
+            self.video_bg_player.close()
         self.canvas.set_background_image(path)
         self.panel_controls.set_bg_info(os.path.basename(path))
         self.panel_export.set_background_path(path)
 
-    def _on_video_frame_changed(self, frame: QVideoFrame):
-        if frame.isValid():
-            qimg = frame.toImage()
-            if not qimg.isNull():
-                self.canvas.set_live_frame(qimg)
+    def _on_audio_cleared(self):
+        self.player.stop()
+        self.player.setSource(QUrl())
+        self.audio_processor.audio_data = None
+        self.audio_processor.sr = 44100
+        self.audio_processor.duration = 0.0
+        self.audio_processor.file_path = None
+        self.panel_subtitles.set_audio_path(None)
+        self.title_bar.clear_media()
+        self.slider_time.setValue(0)
+        self.canvas.set_playback_time(0.0)
+        self.lbl_time.setText("00:00 / 00:00")
+        self.btn_play.setText("▶")
+        self.canvas.update()
+
+    def _on_background_cleared(self):
+        self.video_bg_player.close()
+        self.canvas.set_background_image(None)
+        self.panel_export.set_background_path(None)
+        self.canvas.update()
 
     def _show_about_dialog(self):
         from mawj.gui.about_dialog import AboutDialog
-        dlg = AboutDialog(lang=self.current_lang, parent=self)
+        dlg = AboutDialog(lang=self.current_lang, initial_tab=0, parent=self)
+        dlg.exec()
+
+    def _show_updates_dialog(self):
+        from mawj.gui.about_dialog import AboutDialog
+        dlg = AboutDialog(lang=self.current_lang, initial_tab=2, parent=self)
         dlg.exec()
 
     def _on_image_dimensions_detected(self, w: int, h: int):
@@ -284,13 +353,16 @@ class MainWindow(QMainWindow):
     def _toggle_playback(self):
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
+            self.video_bg_player.pause()
             self.btn_play.setText("▶")
         else:
             self.player.play()
+            self.video_bg_player.play()
             self.btn_play.setText("❚❚")
 
     def _stop_playback(self):
         self.player.stop()
+        self.video_bg_player.stop()
         self.btn_play.setText("▶")
         self.slider_time.setValue(0)
         self.canvas.set_playback_time(0.0)
@@ -317,7 +389,9 @@ class MainWindow(QMainWindow):
         if total_ms > 0:
             target_ms = int((slider_val / 1000.0) * total_ms)
             self.player.setPosition(target_ms)
-            self.canvas.set_playback_time(target_ms / 1000.0)
+            target_sec = target_ms / 1000.0
+            self.video_bg_player.seek(target_sec)
+            self.canvas.set_playback_time(target_sec)
 
     def _update_time_label(self, curr_ms: int, total_ms: int):
         curr_s = curr_ms // 1000
@@ -325,3 +399,12 @@ class MainWindow(QMainWindow):
         c_min, c_sec = curr_s // 60, curr_s % 60
         t_min, t_sec = tot_s // 60, tot_s % 60
         self.lbl_time.setText(f"{c_min:02d}:{c_sec:02d} / {t_min:02d}:{t_sec:02d}")
+
+    def closeEvent(self, event):
+        """Clean up background threads on window close."""
+        try:
+            self.video_bg_player.close()
+        except Exception:
+            pass
+        super().closeEvent(event)
+

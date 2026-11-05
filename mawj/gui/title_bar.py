@@ -20,6 +20,7 @@ class CustomTitleBar(QFrame):
 
     languageToggled = pyqtSignal()
     aboutRequested = pyqtSignal()
+    updatesRequested = pyqtSignal()
 
     def __init__(self, parent_window: QWidget):
         super().__init__(parent_window)
@@ -76,10 +77,18 @@ class CustomTitleBar(QFrame):
         layout.addWidget(self.lbl_status_pill, 0, Qt.AlignmentFlag.AlignCenter)
         layout.addStretch(1)
 
-        # Right Section: Guide Button, Language Switcher & Window Controls
+        # Right Section: Updates Button, Guide Button, Language Switcher & Window Controls
         right_box = QHBoxLayout()
         right_box.setSpacing(8)
         right_box.setContentsMargins(0, 0, 0, 0)
+
+        # Check for Updates Button
+        self.btn_updates = QPushButton("Updates")
+        self.btn_updates.setObjectName("titleBtnUpdates")
+        self.btn_updates.setFixedHeight(28)
+        self.btn_updates.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_updates.clicked.connect(self.updatesRequested.emit)
+        right_box.addWidget(self.btn_updates)
 
         # Guide & About Button
         self.btn_guide = QPushButton("Guide")
@@ -139,19 +148,29 @@ class CustomTitleBar(QFrame):
                 "background-color: #111A2E; color: #00F2FE; border: 1px solid #00F2FE55;"
             )
         else:
-            txt = "لم يتم اختيار وسائط" if self.current_lang == "ar" else "No Media Selected"
-            self.lbl_status_pill.setText(txt)
-            self.lbl_status_pill.setStyleSheet(
-                "background-color: #121524; color: #94A3B8; border: 1px solid #232B40;"
-            )
+            self.clear_media()
+
+    def clear_media(self):
+        """Reset the center capsule back to 'No Media Selected'."""
+        txt = "لم يتم اختيار وسائط" if self.current_lang == "ar" else "No Media Selected"
+        self.lbl_status_pill.setText(txt)
+        self.lbl_status_pill.setStyleSheet(
+            "background-color: #121524; color: #94A3B8; border: 1px solid #232B40;"
+        )
 
     def set_language(self, lang: str):
         self.current_lang = lang
         self.lbl_title.setText(APP_NAME)
         if lang == "ar":
             self.btn_lang.setText("English")
+            self.btn_guide.setText("دليل الاستخدام")
+            self.btn_updates.setText("فحص التحديثات")
+            self.btn_updates.setToolTip("فحص وتنزيل أحدث إصدارات البرنامج")
         else:
             self.btn_lang.setText("العربية")
+            self.btn_guide.setText("User Guide")
+            self.btn_updates.setText("Updates")
+            self.btn_updates.setToolTip("Check for new releases and updates")
 
     def _toggle_maximize(self):
         if self.parent_window.isMaximized():

@@ -9,6 +9,7 @@ __pycache__/
 # Distribution / packaging
 dist/
 build/
+build_installer/
 *.egg-info/
 *.egg
 *.spec

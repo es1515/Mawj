@@ -197,7 +197,7 @@ class VideoEngine:
                 "-f", "rawvideo",
                 "-vcodec", "rawvideo",
                 "-s", f"{width}x{height}",
-                "-pix_fmt", "argb",
+                "-pix_fmt", "bgra",
                 "-r", str(fps),
                 "-i", "-",  # Stdin transparent overlay stream
                 "-i", audio_src,
@@ -220,7 +220,7 @@ class VideoEngine:
                 "-f", "rawvideo",
                 "-vcodec", "rawvideo",
                 "-s", f"{width}x{height}",
-                "-pix_fmt", "argb",
+                "-pix_fmt", "bgra",
                 "-r", str(fps),
                 "-i", "-",  # Read from stdin
                 "-i", audio_src,

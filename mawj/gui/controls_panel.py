@@ -23,6 +23,8 @@ class ControlsPanel(QWidget):
     audioLoaded = pyqtSignal(str)       # path
     videoLoaded = pyqtSignal(str)       # path
     backgroundLoaded = pyqtSignal(str)  # path
+    audioCleared = pyqtSignal()
+    backgroundCleared = pyqtSignal()
     settingsChanged = pyqtSignal()
 
     def __init__(self, vis_settings: VisualizerSettings, parent=None):
@@ -67,12 +69,41 @@ class ControlsPanel(QWidget):
         btn_row.addWidget(self.btn_bg)
         media_vbox.addLayout(btn_row)
 
+        # Audio status row with clear button
+        audio_info_row = QHBoxLayout()
+        audio_info_row.setSpacing(6)
         self.lbl_audio_status = QLabel()
         self.lbl_audio_status.setStyleSheet("color: #00F2FE; font-weight: 500;")
+
+        self.btn_clear_audio = QPushButton("✕")
+        self.btn_clear_audio.setObjectName("btnClearMedia")
+        self.btn_clear_audio.setFixedSize(22, 22)
+        self.btn_clear_audio.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_clear_audio.setToolTip("Remove / Clear selected audio")
+        self.btn_clear_audio.setVisible(False)
+        self.btn_clear_audio.clicked.connect(self._on_clear_audio_clicked)
+
+        audio_info_row.addWidget(self.lbl_audio_status, 1)
+        audio_info_row.addWidget(self.btn_clear_audio)
+        media_vbox.addLayout(audio_info_row)
+
+        # Background status row with clear button
+        bg_info_row = QHBoxLayout()
+        bg_info_row.setSpacing(6)
         self.lbl_bg_status = QLabel()
         self.lbl_bg_status.setStyleSheet("color: #94A3B8; font-size: 11px;")
-        media_vbox.addWidget(self.lbl_audio_status)
-        media_vbox.addWidget(self.lbl_bg_status)
+
+        self.btn_clear_bg = QPushButton("✕")
+        self.btn_clear_bg.setObjectName("btnClearMedia")
+        self.btn_clear_bg.setFixedSize(22, 22)
+        self.btn_clear_bg.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_clear_bg.setToolTip("Remove / Clear selected background")
+        self.btn_clear_bg.setVisible(False)
+        self.btn_clear_bg.clicked.connect(self._on_clear_bg_clicked)
+
+        bg_info_row.addWidget(self.lbl_bg_status, 1)
+        bg_info_row.addWidget(self.btn_clear_bg)
+        media_vbox.addLayout(bg_info_row)
 
         layout.addWidget(self.group_media)
 
@@ -353,9 +384,25 @@ class ControlsPanel(QWidget):
         self._audio_file_name = name
         t = TRANSLATIONS[self.current_lang]
         self.lbl_audio_status.setText(t["audio_loaded"].format(name=name, duration=duration))
+        self.btn_clear_audio.setVisible(True)
 
     def set_bg_info(self, name: str):
         self._bg_file_name = name
         t = TRANSLATIONS[self.current_lang]
         self.lbl_bg_status.setText(t["bg_loaded"].format(name=name))
+        self.btn_clear_bg.setVisible(True)
+
+    def _on_clear_audio_clicked(self):
+        self._audio_file_name = None
+        self.btn_clear_audio.setVisible(False)
+        t = TRANSLATIONS[self.current_lang]
+        self.lbl_audio_status.setText(t["no_audio_loaded"])
+        self.audioCleared.emit()
+
+    def _on_clear_bg_clicked(self):
+        self._bg_file_name = None
+        self.btn_clear_bg.setVisible(False)
+        t = TRANSLATIONS[self.current_lang]
+        self.lbl_bg_status.setText(t["no_bg_loaded"])
+        self.backgroundCleared.emit()
 

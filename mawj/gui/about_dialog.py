@@ -23,10 +23,11 @@ from mawj.utils.updater import UpdateCheckWorker
 class AboutDialog(QDialog):
     """Modern glassmorphic About, Guide & Update dialog."""
 
-    def __init__(self, lang: str = "en", parent=None):
+    def __init__(self, lang: str = "en", initial_tab: int = 0, parent=None):
         super().__init__(parent)
         self.current_lang = lang
         self._update_worker = None
+        self.initial_tab = initial_tab
 
         self.setWindowTitle(TRANSLATIONS[lang]["about_title"])
         self.setFixedSize(620, 520)
@@ -116,12 +117,14 @@ class AboutDialog(QDialog):
         vbox_updates.setSpacing(12)
 
         lbl_up_desc = QLabel(
-            "Mawj is open-source and continuously maintained. Check for the latest releases and new features below."
+            "<b>How updates work:</b> Mawj queries the official GitHub repository releases.<br>"
+            "When developer Eslam Ali publishes a new release, an update banner with a direct download button appears immediately."
             if self.current_lang == "en" else
-            "برنامج مَوْج مفتوح المصدر ويتم تحديثه وتطويره باستمرار. يمكنك فحص توفر إصدارات أحدث وميزات جديدة مباشرة."
+            "<b>كيف تصلك التحديثات؟</b> يقوم مَوْج بالاتصال التلقائي بمستودع GitHub الرسمي وفحص أحدث إصدار منشور في Releases.<br>"
+            "فور قيام المطور <b>Eslam Ali</b> بنشر إصدار جديد أو مثبت أحدث، يظهر لك إشعار وزر مباشر لتحميل وتثبيت التحديث بضغطة واحدة."
         )
         lbl_up_desc.setWordWrap(True)
-        lbl_up_desc.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        lbl_up_desc.setStyleSheet("color: #94A3B8; font-size: 12px; line-height: 1.6;")
         vbox_updates.addWidget(lbl_up_desc)
 
         self.lbl_update_status = QLabel(f"Current version: v{APP_VERSION}" if self.current_lang == "en" else f"الإصدار الحالي: v{APP_VERSION}")
@@ -148,6 +151,10 @@ class AboutDialog(QDialog):
 
         vbox_updates.addStretch()
         tabs.addTab(tab_updates, t["check_updates"])
+
+        tabs.setCurrentIndex(self.initial_tab)
+        if self.initial_tab == 2:
+            self._check_for_updates()
 
         main_layout.addWidget(tabs, 1)
 

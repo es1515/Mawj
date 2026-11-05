@@ -485,6 +485,53 @@ QProgressBar::chunk {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #00F2FE, stop:1 #9B51E0);
     border-radius: 7px;
 }
+
+/* Clear Media Button */
+QPushButton#btnClearMedia {
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 11px;
+    color: #F87171;
+    font-size: 11px;
+    font-weight: bold;
+    padding: 0px;
+}
+QPushButton#btnClearMedia:hover {
+    background: #EF4444;
+    color: #FFFFFF;
+    border-color: #EF4444;
+}
+
+/* Title Bar & Panel Updates / Guide Buttons */
+QPushButton#titleBtnUpdates, QPushButton#panelBtnUpdates {
+    background: rgba(0, 242, 254, 0.12);
+    border: 1px solid rgba(0, 242, 254, 0.4);
+    border-radius: 6px;
+    color: #00F2FE;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 0 10px;
+}
+QPushButton#titleBtnUpdates:hover, QPushButton#panelBtnUpdates:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #00F2FE, stop:1 #38BDF8);
+    color: #0B0E17;
+    border-color: #00F2FE;
+}
+
+QPushButton#panelBtnGuide {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 6px;
+    color: #E2E8F0;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 0 10px;
+}
+QPushButton#panelBtnGuide:hover {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: #00F2FE;
+    color: #00F2FE;
+}
 """
 
 
