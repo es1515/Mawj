@@ -38,14 +38,14 @@ videos, in every social-media aspect ratio.
 
 ## Try it in 2 minutes / جرّبه في دقيقتين
 
-1. Download and run **`Mawj_Setup_v1.2.0.exe`** from [Releases](https://github.com/es1515/Mawj/releases/latest).
+1. Download and run **`Mawj_Setup_v1.2.1.exe`** from [Releases](https://github.com/es1515/Mawj/releases/latest).
 2. Click **Audio File** and pick any song, voice note or video.
 3. Choose a waveform style, then drag it on the preview to place it.
 4. *(Optional)* In **Subtitles**, press **Auto Transcribe**. The AI model downloads once with a
    progress screen, then everything runs offline on your PC.
 5. In **Export**, pick a size (YouTube, TikTok/Reels, Instagram…) and press **Render Video (MP4)**.
 
-١. حمّل **`Mawj_Setup_v1.2.0.exe`** من صفحة [الإصدارات](https://github.com/es1515/Mawj/releases/latest) وشغّله.
+١. حمّل **`Mawj_Setup_v1.2.1.exe`** من صفحة [الإصدارات](https://github.com/es1515/Mawj/releases/latest) وشغّله.
 ٢. اضغط **رفع ملف صوت** واختر أي أغنية أو تسجيل أو فيديو.
 ٣. اختر شكل الموجة واسحبها على المعاينة لمكانها.
 ٤. *(اختياري)* من **الترجمة والخطوط** اضغط **توليد تلقائي للكلام**.
