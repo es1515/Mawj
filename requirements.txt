@@ -1,7 +1,7 @@
 # Mawj (مَوْج) - Audio Visualizer & AI Subtitles Studio
 # Runtime dependencies. Exact versions used for official builds are pinned in constraints.txt.
 
-PyQt6>=6.6.0,<7
+PyQt6>=6.12.1,<7
 numpy>=1.26.0
 scipy>=1.11.0
 soundfile>=0.12.0
