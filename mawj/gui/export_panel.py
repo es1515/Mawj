@@ -4,13 +4,13 @@ Provides settings for video resolution, aspect ratio, frame rate,
 and asynchronous rendering with progress tracking and output file launcher.
 """
 
+import copy
 import os
 from typing import Optional
-from PyQt6.QtCore import Qt, pyqtSignal, QThread, QUrl
+from PyQt6.QtCore import Qt, pyqtSignal, QUrl
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
-    QPushButton, QGroupBox, QProgressBar,
-    QFileDialog, QMessageBox, QFrame, QScrollArea
+    QPushButton, QGroupBox, QFileDialog, QMessageBox, QFrame, QScrollArea
 )
 from PyQt6.QtGui import QDesktopServices
 
@@ -22,53 +22,7 @@ from mawj.core.audio_processor import AudioProcessor
 from mawj.core.subtitle_engine import SubtitleEngine
 from mawj.core.video_engine import VideoEngine
 from mawj.gui.custom_widgets import ModernComboBox
-
-
-class RenderWorker(QThread):
-    """Worker thread running video export in background to keep GUI ultra fast and responsive."""
-    progress = pyqtSignal(int)
-    finished = pyqtSignal(str)
-    failed = pyqtSignal(str)
-
-    def __init__(
-        self,
-        video_engine: VideoEngine,
-        audio_processor: AudioProcessor,
-        vis_settings: VisualizerSettings,
-        sub_settings: SubtitleSettings,
-        sub_engine: Optional[SubtitleEngine],
-        export_settings: ExportSettings,
-        output_path: str,
-        background_path: Optional[str]
-    ):
-        super().__init__()
-        self.engine = video_engine
-        self.audio_processor = audio_processor
-        self.vis_settings = vis_settings
-        self.sub_settings = sub_settings
-        self.sub_engine = sub_engine
-        self.export_settings = export_settings
-        self.output_path = output_path
-        self.background_path = background_path
-
-    def run(self):
-        try:
-            success = self.engine.render_video(
-                audio_processor=self.audio_processor,
-                vis_settings=self.vis_settings,
-                sub_settings=self.sub_settings,
-                sub_engine=self.sub_engine,
-                export_settings=self.export_settings,
-                output_path=self.output_path,
-                background_path=self.background_path,
-                progress_callback=lambda p: self.progress.emit(p)
-            )
-            if success:
-                self.finished.emit(self.output_path)
-            else:
-                self.failed.emit("Rendering was canceled or incomplete.")
-        except Exception as e:
-            self.failed.emit(str(e))
+from mawj.gui.progress_dialog import run_with_progress
 
 
 class ExportPanel(QWidget):
@@ -95,7 +49,7 @@ class ExportPanel(QWidget):
         self.background_path: Optional[str] = None
         self.current_lang = "en"
         self._last_exported_file: Optional[str] = None
-        self._worker: Optional[RenderWorker] = None
+        self._rendering = False
 
         self._init_ui()
         self.update_translations("en")
@@ -163,10 +117,6 @@ class ExportPanel(QWidget):
         self.btn_render.setFixedHeight(44)
         self.btn_render.clicked.connect(self._start_render)
         render_vbox.addWidget(self.btn_render)
-
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setVisible(False)
-        render_vbox.addWidget(self.progress_bar)
 
         self.lbl_status = QLabel()
         self.lbl_status.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -268,8 +218,10 @@ class ExportPanel(QWidget):
         self._on_aspect_changed(self.combo_aspect.currentIndex())
 
     def _start_render(self):
+        t = TRANSLATIONS[self.current_lang]
+        if self._rendering:
+            return
         if not self.audio_processor or self.audio_processor.audio_data is None:
-            t = TRANSLATIONS[self.current_lang]
             QMessageBox.warning(self, "Mawj", t["no_audio_loaded"])
             return
 
@@ -278,37 +230,44 @@ class ExportPanel(QWidget):
         )
         if not save_path:
             return
+        if not save_path.lower().endswith(".mp4"):
+            save_path += ".mp4"
 
-        t = TRANSLATIONS[self.current_lang]
+        # Snapshot settings so tweaking the UI mid-render cannot corrupt the output
+        engine = self.video_engine
+        audio = self.audio_processor
+        vis = copy.deepcopy(self.vis_settings)
+        sub = copy.deepcopy(self.sub_settings)
+        export = copy.deepcopy(self.export_settings)
+        subs = copy.deepcopy(self.sub_engine)
+        background = self.background_path
+
+        def task(reporter):
+            engine.render_video(
+                audio_processor=audio, vis_settings=vis, sub_settings=sub,
+                sub_engine=subs, export_settings=export, output_path=save_path,
+                background_path=background, reporter=reporter,
+            )
+            return save_path
+
+        self._rendering = True
         self.btn_render.setEnabled(False)
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setValue(0)
         self.lbl_status.setText(t["rendering"].format(percent=0))
         self.btn_open_video.setVisible(False)
         self.btn_open_folder.setVisible(False)
-
-        self._worker = RenderWorker(
-            video_engine=self.video_engine,
-            audio_processor=self.audio_processor,
-            vis_settings=self.vis_settings,
-            sub_settings=self.sub_settings,
-            sub_engine=self.sub_engine,
-            export_settings=self.export_settings,
-            output_path=save_path,
-            background_path=self.background_path
+        run_with_progress(
+            self, t["export_title"], task, lang=self.current_lang,
+            on_success=self._on_render_finished,
+            on_error=self._on_render_failed,
+            on_cancel=self._on_render_cancelled,
         )
-        self._worker.progress.connect(self._on_render_progress)
-        self._worker.finished.connect(self._on_render_finished)
-        self._worker.failed.connect(self._on_render_failed)
-        self._worker.start()
 
-    def _on_render_progress(self, percent: int):
-        self.progress_bar.setValue(percent)
-        t = TRANSLATIONS[self.current_lang]
-        self.lbl_status.setText(t["rendering"].format(percent=percent))
+    def _render_done(self):
+        self._rendering = False
+        self.btn_render.setEnabled(True)
 
     def _on_render_finished(self, output_path: str):
-        self.btn_render.setEnabled(True)
+        self._render_done()
         self._last_exported_file = output_path
         t = TRANSLATIONS[self.current_lang]
         self.lbl_status.setText(t["render_complete"].format(path=os.path.basename(output_path)))
@@ -317,10 +276,14 @@ class ExportPanel(QWidget):
         QMessageBox.information(self, "Mawj", t["render_complete"].format(path=output_path))
 
     def _on_render_failed(self, error: str):
-        self.btn_render.setEnabled(True)
+        self._render_done()
         t = TRANSLATIONS[self.current_lang]
-        self.lbl_status.setText(t["render_error"].format(error=error))
+        self.lbl_status.setText(t["render_error"].format(error=error.splitlines()[0] if error else ""))
         QMessageBox.critical(self, "Mawj", t["render_error"].format(error=error))
+
+    def _on_render_cancelled(self):
+        self._render_done()
+        self.lbl_status.setText(TRANSLATIONS[self.current_lang]["task_cancelled"])
 
     def _open_output_video(self):
         if self._last_exported_file and os.path.exists(self._last_exported_file):

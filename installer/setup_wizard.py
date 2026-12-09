@@ -5,13 +5,17 @@ Desktop & Start Menu Shortcuts, Windows Registry Integration, and Brand Identity
 Developed by: Eslam Ali (إسلام علي)
 """
 
-import sys
+import argparse
 import os
-import shutil
 import subprocess
-import tempfile
-import winreg
+import sys
 from typing import Optional
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from install_core import (  # noqa: E402
+    InstallError, default_install_dir, get_version, install, normalize_install_dir,
+    registered_install_dir, resource_path, update_choices,
+)
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QPoint
 from PyQt6.QtWidgets import (
@@ -35,16 +39,16 @@ INSTALLER_TEXT = {
             "• 7 High-performance 60 FPS waveform engines\n"
             "• Local Whisper AI speech-to-text with deep Arabic accuracy\n"
             "• Direct video overlay & flexible aspect ratios\n"
-            "• 100% Private, offline & open-source"
+            "• Private by default: AI runs locally on your device • Open source"
         ),
-        "license_note": "Released under the MIT License • Copyright © 2026 Eslam Ali.",
+        "license_note": "MIT License • Copyright © 2026 Eslam Ali & Mawj Contributors • v{version}",
         "btn_next": "Next >",
         "btn_back": "< Back",
         "btn_install": "Install Now",
         "btn_finish": "Finish",
         "btn_cancel": "Cancel",
         "dest_heading": "Choose Installation Directory",
-        "dest_desc": "Setup will install Mawj into the following directory:",
+        "dest_desc": "Setup will install Mawj into the following directory (a dedicated \"Mawj\" folder is always used):",
         "btn_browse": "Browse...",
         "opt_desktop": "Create Desktop Shortcut",
         "opt_start_menu": "Create Start Menu Shortcut",
@@ -75,16 +79,16 @@ INSTALLER_TEXT = {
             "• ٧ محركات موجات صوتية عالية الدقة والانسيابية\n"
             "• استخراج وترجمة الكلام محلياً بأحدث نماذج Whisper AI مع فهم لغوي عربي عميق\n"
             "• دعم كامل للكتابة وإضافة الموجات على الفيديوهات المتحركة مباشرة\n"
-            "• خصوصية كاملة ١٠٠٪ ويعمل بدون الحاجة للإنترنت"
+            "• خصوصية افتراضية: الذكاء الاصطناعي يعمل محلياً على جهازك • مفتوح المصدر"
         ),
-        "license_note": "مرخص بموجب رخصة MIT مفتوحة المصدر • حقوق النشر © 2026 إسلام علي.",
+        "license_note": "رخصة MIT مفتوحة المصدر • حقوق النشر © 2026 إسلام علي ومساهمو مَوْج • v{version}",
         "btn_next": "التالي >",
         "btn_back": "< السابق",
         "btn_install": "تثبيت الآن",
         "btn_finish": "إنهاء",
         "btn_cancel": "إلغاء",
         "dest_heading": "تحديد مجلد التثبيت",
-        "dest_desc": "سيقوم معالج التثبيت بتنصيب ملفات البرنامج في المسار التالي:",
+        "dest_desc": "سيقوم معالج التثبيت بتنصيب البرنامج في المسار التالي (داخل مجلد مخصص باسم Mawj دائماً):",
         "btn_browse": "استعراض...",
         "opt_desktop": "إنشاء أيقونة واختصار على سطح المكتب (Desktop Shortcut)",
         "opt_start_menu": "إضافة البرنامج إلى قائمة ابدأ (Start Menu)",
@@ -108,77 +112,7 @@ INSTALLER_TEXT = {
 
 def get_resource_path(relative_path: str) -> str:
     """Get absolute path to resource, works for dev and PyInstaller bundle."""
-    if hasattr(sys, "_MEIPASS"):
-        return os.path.join(sys._MEIPASS, relative_path)
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.path.join(base_dir, relative_path)
-
-
-def create_windows_shortcut(target_exe: str, lnk_path: str, icon_path: str = "", description: str = ""):
-    """Create Windows .lnk shortcut using native Windows Script Host (cscript)."""
-    vbs_content = (
-        'Set oWS = WScript.CreateObject("WScript.Shell")\n'
-        f'sLinkFile = "{lnk_path}"\n'
-        'Set oLink = oWS.CreateShortcut(sLinkFile)\n'
-        f'oLink.TargetPath = "{target_exe}"\n'
-        f'oLink.WorkingDirectory = "{os.path.dirname(target_exe)}"\n'
-        f'oLink.Description = "{description}"\n'
-    )
-    if icon_path and os.path.exists(icon_path):
-        vbs_content += f'oLink.IconLocation = "{icon_path}, 0"\n'
-    vbs_content += 'oLink.Save\n'
-
-    tmp_vbs = os.path.join(tempfile.gettempdir(), f"shortcut_{os.getpid()}_{os.urandom(4).hex()}.vbs")
-    with open(tmp_vbs, "w", encoding="utf-8") as f:
-        f.write(vbs_content)
-
-    try:
-        subprocess.run(["cscript", "//Nologo", tmp_vbs], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    finally:
-        if os.path.exists(tmp_vbs):
-            try:
-                os.remove(tmp_vbs)
-            except OSError:
-                pass
-
-
-def register_uninstall_in_registry(install_dir: str, exe_path: str, icon_path: str):
-    """Register Mawj in Windows 'Add/Remove Programs' registry."""
-    key_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Mawj"
-    uninstall_bat = os.path.join(install_dir, "uninstall.bat")
-
-    # Generate uninstaller script
-    desktop = os.path.join(os.path.expanduser("~"), "Desktop")
-    start_menu = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Mawj")
-    desktop_lnk = os.path.join(desktop, "Mawj.lnk")
-
-    uninst_content = f"""@echo off
-title Uninstalling Mawj...
-echo Removing Mawj shortcuts and files...
-if exist "{desktop_lnk}" del /f /q "{desktop_lnk}"
-if exist "{start_menu}" rmdir /s /q "{start_menu}"
-reg delete "HKCU\\{key_path}" /f >nul 2>&1
-echo Mawj has been uninstalled. Removing directory...
-cd /d "{os.environ.get('TEMP', 'C:\\')}"
-rmdir /s /q "{install_dir}" >nul 2>&1
-echo Done!
-exit
-"""
-    with open(uninstall_bat, "w", encoding="utf-8") as f:
-        f.write(uninst_content)
-
-    try:
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key_path) as key:
-            winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "Mawj - Audio Visualizer & Subtitles Studio")
-            winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "1.2.0")
-            winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, "Eslam Ali")
-            winreg.SetValueEx(key, "InstallLocation", 0, winreg.REG_SZ, install_dir)
-            winreg.SetValueEx(key, "DisplayIcon", 0, winreg.REG_SZ, icon_path)
-            winreg.SetValueEx(key, "UninstallString", 0, winreg.REG_SZ, f'"{uninstall_bat}"')
-            winreg.SetValueEx(key, "NoModify", 0, winreg.REG_DWORD, 1)
-            winreg.SetValueEx(key, "NoRepair", 0, winreg.REG_DWORD, 1)
-    except Exception as e:
-        print(f"Registry registration error (non-fatal): {e}")
+    return resource_path(relative_path)
 
 
 class InstallWorker(QThread):
@@ -187,98 +121,43 @@ class InstallWorker(QThread):
     status_changed = pyqtSignal(str)
     finished = pyqtSignal(bool, str)
 
-    def __init__(self, dest_dir: str, create_desktop: bool, create_start_menu: bool, register_app: bool, lang: str):
+    def __init__(self, dest_dir: str, create_desktop: bool, create_start_menu: bool, register_app: bool,
+                 lang: str, wait_pid: Optional[int] = None):
         super().__init__()
         self.dest_dir = dest_dir
         self.create_desktop = create_desktop
         self.create_start_menu = create_start_menu
         self.register_app = register_app
         self.lang = lang
+        self.wait_pid = wait_pid
 
     def run(self):
-        t = INSTALLER_TEXT[self.lang]
         try:
-            # 1. Prepare directory
-            self.status_changed.emit(t["status_prep"])
-            self.progress.emit(10)
-            os.makedirs(self.dest_dir, exist_ok=True)
-            assets_dest = os.path.join(self.dest_dir, "assets")
-            os.makedirs(assets_dest, exist_ok=True)
-
-            # 2. Locate source payload (Mawj.exe & assets)
-            self.status_changed.emit(t["status_copy"])
-            self.progress.emit(25)
-
-            # Check PyInstaller bundle payload or local project build
-            payload_exe = get_resource_path("payload/Mawj.exe")
-            if not os.path.exists(payload_exe):
-                payload_exe = get_resource_path("dist/Mawj.exe")
-
-            target_exe = os.path.join(self.dest_dir, "Mawj.exe")
-
-            if os.path.exists(payload_exe):
-                shutil.copy2(payload_exe, target_exe)
-            else:
-                # If running from dev environment, copy current main runner
-                with open(target_exe, "w", encoding="utf-8") as f:
-                    f.write("# Mawj executable placeholder\n")
-
-            self.progress.emit(55)
-
-            # 3. Copy icons and branding
-            self.status_changed.emit(t["status_assets"])
-            ico_src = get_resource_path("mawj/assets/logo.ico")
-            if not os.path.exists(ico_src):
-                ico_src = get_resource_path("assets/logo.ico")
-
-            png_src = get_resource_path("mawj/assets/logo.png")
-            if not os.path.exists(png_src):
-                png_src = get_resource_path("assets/logo.png")
-
-            ico_dest = os.path.join(self.dest_dir, "logo.ico")
-            png_dest = os.path.join(self.dest_dir, "logo.png")
-
-            if os.path.exists(ico_src):
-                shutil.copy2(ico_src, ico_dest)
-            if os.path.exists(png_src):
-                shutil.copy2(png_src, png_dest)
-
-            self.progress.emit(70)
-
-            # 4. Shortcuts
-            self.status_changed.emit(t["status_shortcuts"])
-            if self.create_desktop:
-                desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
-                if os.path.exists(desktop_path):
-                    lnk_path = os.path.join(desktop_path, "Mawj.lnk")
-                    create_windows_shortcut(target_exe, lnk_path, ico_dest, "Mawj - Audio Visualizer & Subtitles Studio")
-
-            if self.create_start_menu:
-                start_dir = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Mawj")
-                os.makedirs(start_dir, exist_ok=True)
-                lnk_path = os.path.join(start_dir, "Mawj.lnk")
-                create_windows_shortcut(target_exe, lnk_path, ico_dest, "Mawj - Audio Visualizer & Subtitles Studio")
-
-            self.progress.emit(85)
-
-            # 5. Windows Registry
-            if self.register_app:
-                self.status_changed.emit(t["status_registry"])
-                register_uninstall_in_registry(self.dest_dir, target_exe, ico_dest)
-
-            self.progress.emit(100)
-            self.status_changed.emit(t["status_done"])
-            self.finished.emit(True, target_exe)
-
-        except Exception as e:
+            exe = install(
+                self.dest_dir,
+                create_desktop=self.create_desktop,
+                create_start_menu=self.create_start_menu,
+                register_app=self.register_app,
+                progress=self.progress.emit,
+                status=self.status_changed.emit,
+                texts=INSTALLER_TEXT[self.lang],
+                wait_pid=self.wait_pid,
+            )
+            self.finished.emit(True, exe)
+        except (InstallError, OSError) as e:
             self.finished.emit(False, str(e))
+        except Exception as e:  # Last resort: never crash the wizard silently
+            self.finished.emit(False, f"{e.__class__.__name__}: {e}")
 
 
 class SetupWizardWindow(QMainWindow):
     """Mawj Dark Glassmorphic Setup Wizard Window."""
 
-    def __init__(self):
+    def __init__(self, update_mode: bool = False, preset_dir: Optional[str] = None, wait_pid: Optional[int] = None):
         super().__init__()
+        self.update_mode = update_mode
+        self.preset_dir = preset_dir
+        self.wait_pid = wait_pid
         self.current_lang = "ar"  # Default to Arabic for user request, toggles easily
         self._drag_pos = QPoint()
         self.installed_exe: Optional[str] = None
@@ -466,12 +345,8 @@ class SetupWizardWindow(QMainWindow):
         folder_row = QHBoxLayout()
         folder_row.setSpacing(10)
 
-        default_dir = os.path.join(
-            os.environ.get("LOCALAPPDATA", os.path.expanduser("~")),
-            "Programs",
-            "Mawj"
-        )
-        self.txt_dest = QLineEdit(default_dir)
+        default_dir = self.preset_dir or registered_install_dir() or default_install_dir()
+        self.txt_dest = QLineEdit(normalize_install_dir(default_dir))
         self.txt_dest.setFixedHeight(38)
         self.txt_dest.setStyleSheet(
             "background-color: rgba(255, 255, 255, 0.04); "
@@ -694,7 +569,7 @@ class SetupWizardWindow(QMainWindow):
         self.lbl_w_app_sub.setText(t["header_sub"])
         self.lbl_w_heading.setText(t["welcome_heading"])
         self.lbl_w_desc.setText(t["welcome_desc"])
-        self.lbl_w_license.setText(t["license_note"])
+        self.lbl_w_license.setText(t["license_note"].format(version=get_version()))
 
         # Page 1: Destination
         self.lbl_dest_heading.setText(t["dest_heading"])
@@ -743,7 +618,7 @@ class SetupWizardWindow(QMainWindow):
     def _browse_folder(self):
         path = QFileDialog.getExistingDirectory(self, "Select Install Directory", self.txt_dest.text())
         if path:
-            self.txt_dest.setText(path)
+            self.txt_dest.setText(normalize_install_dir(path))
 
     def _go_back(self):
         curr = self.stack.currentIndex()
@@ -760,6 +635,8 @@ class SetupWizardWindow(QMainWindow):
             dest = self.txt_dest.text().strip()
             if not dest:
                 return
+            dest = normalize_install_dir(dest)
+            self.txt_dest.setText(dest)
             self.stack.setCurrentIndex(2)
             self._update_buttons()
             self._start_installation(dest)
@@ -770,12 +647,19 @@ class SetupWizardWindow(QMainWindow):
             self.close()
 
     def _start_installation(self, dest: str):
+        if self.update_mode:
+            choices = update_choices(dest)  # keep the original install's shortcut/registry choices
+        else:
+            choices = dict(
+                create_desktop=self.chk_desktop.isChecked(),
+                create_start_menu=self.chk_start_menu.isChecked(),
+                register_app=self.chk_registry.isChecked(),
+            )
         self._worker = InstallWorker(
             dest_dir=dest,
-            create_desktop=self.chk_desktop.isChecked(),
-            create_start_menu=self.chk_start_menu.isChecked(),
-            register_app=self.chk_registry.isChecked(),
-            lang=self.current_lang
+            lang=self.current_lang,
+            wait_pid=self.wait_pid,
+            **choices,
         )
         self._worker.progress.connect(self.progress_bar.setValue)
         self._worker.status_changed.connect(self.lbl_prog_status.setText)
@@ -785,6 +669,11 @@ class SetupWizardWindow(QMainWindow):
     def _on_install_finished(self, success: bool, result: str):
         if success:
             self.installed_exe = result
+            if self.update_mode:
+                # Seamless update: relaunch the new version immediately
+                subprocess.Popen([result], cwd=os.path.dirname(result))
+                self.close()
+                return
             self.stack.setCurrentIndex(3)
             self._update_buttons()
         else:
@@ -805,7 +694,43 @@ class SetupWizardWindow(QMainWindow):
             event.accept()
 
 
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="Mawj Setup")
+    parser.add_argument("--dir", help="Install directory (a 'Mawj' folder is always used)")
+    parser.add_argument("--update", action="store_true", help="Update an existing installation and relaunch Mawj")
+    parser.add_argument("--silent", action="store_true", help="Install without any window (for automation/CI)")
+    parser.add_argument("--wait-pid", type=int, help="Wait for this process (the running Mawj) to exit first")
+    parser.add_argument("--no-shortcuts", action="store_true", help="Do not create desktop/Start Menu shortcuts")
+    parser.add_argument("--no-register", action="store_true", help="Do not register in Windows Installed Apps")
+    return parser.parse_args(argv)
+
+
+def run_silent(args) -> int:
+    dest = args.dir or registered_install_dir() or default_install_dir()
+    if args.update:
+        choices = update_choices(dest)
+    else:
+        choices = dict(
+            create_desktop=not args.no_shortcuts,
+            create_start_menu=not args.no_shortcuts,
+            register_app=not args.no_register,
+        )
+    try:
+        exe = install(dest, wait_pid=args.wait_pid, **choices)
+    except Exception as exc:
+        if sys.stderr is not None:
+            print(f"Installation failed: {exc}", file=sys.stderr)
+        return 1
+    if sys.stdout is not None:
+        print(f"Installed Mawj {get_version()} to {exe}")
+    return 0
+
+
 def main():
+    args = parse_args()
+    if args.silent:
+        sys.exit(run_silent(args))
+
     app = QApplication(sys.argv)
 
     # Load Cairo Font if present
@@ -816,8 +741,12 @@ def main():
         from PyQt6.QtGui import QFontDatabase
         QFontDatabase.addApplicationFont(cairo_path)
 
-    win = SetupWizardWindow()
+    win = SetupWizardWindow(update_mode=args.update, preset_dir=args.dir, wait_pid=args.wait_pid)
     win.show()
+    if args.update:
+        # Skip straight to the progress page and install into the existing location
+        win.stack.setCurrentIndex(1)
+        win._go_next()
     sys.exit(app.exec())
 
 

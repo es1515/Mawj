@@ -1,0 +1,1 @@
+"""Mawj (مَوْج) core package."""

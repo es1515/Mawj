@@ -6,16 +6,22 @@ Provides settings, translations (Arabic & English), color palettes, and presets.
 from dataclasses import dataclass, field
 from typing import List
 
+import mawj as _meta
 
-APP_NAME = "Mawj"
-APP_NAME_AR = "Mawj"
+
+APP_NAME = _meta.__app_name__
+APP_NAME_AR = _meta.__app_name_ar__
 APP_SUBTITLE = "Ultra-Fast Audio Visualizer & Subtitles Studio"
 APP_SUBTITLE_AR = "استوديو الموجات الصوتية والترجمة فائق السرعة"
-APP_VERSION = "1.0.0"
-AUTHOR_NAME = "Eslam Ali"
-AUTHOR_NAME_AR = "إسلام علي"
-GITHUB_REPO_OWNER = "es1515"
-GITHUB_REPO_NAME = "Mawj"
+# Single source of truth lives in mawj/__init__.py — never hardcode the version elsewhere.
+APP_VERSION = _meta.__version__
+AUTHOR_NAME = _meta.__author__
+AUTHOR_NAME_AR = _meta.__author_ar__
+COPYRIGHT_HOLDERS = _meta.__copyright_holders__
+COPYRIGHT_NOTICE = _meta.__copyright__
+GITHUB_REPO_OWNER = _meta.__github_owner__
+GITHUB_REPO_NAME = _meta.__github_repo__
+GITHUB_REPO_URL = _meta.__url__
 
 # Color Themes & Palettes
 PRESET_GRADIENTS = {
@@ -255,6 +261,106 @@ TRANSLATIONS = {
         "guide_how_title": "دليل الاستخدام السريع",
     },
 }
+
+
+# Progress screens, AI model downloads, export pipeline and secure updates
+TRANSLATIONS["en"].update({
+    "developed_by": "Created by Eslam Ali • Mawj Contributors",
+    "copyright_line": "© 2026 Eslam Ali & Mawj Contributors • MIT License",
+    "progress_cancel": "Cancel",
+    "progress_cancelling": "Cancelling...",
+    "progress_step": "Step {index} of {count}",
+    "progress_elapsed": "Elapsed {elapsed}",
+    "progress_remaining": "~{eta} left",
+    "progress_working": "Working...",
+    "task_cancelled": "Operation cancelled.",
+    "load_media_title": "Loading Media",
+    "stage_extract_audio": "Extracting audio track",
+    "stage_decode_audio": "Decoding audio",
+    "stage_analyze_audio": "Analyzing audio",
+    "load_failed": "Could not load the file:\n{error}",
+    "transcribe_title": "AI Speech-to-Text",
+    "stage_check_model": "Checking AI model",
+    "stage_download_model": "Downloading AI model ({model})",
+    "stage_load_model": "Loading AI model into memory",
+    "stage_transcribe": "Transcribing speech",
+    "stage_upload_google": "Sending audio to Google Speech",
+    "google_privacy_title": "Online Speech Recognition",
+    "google_privacy_msg": (
+        "Google Speech uploads your audio to Google's servers over the internet.\n"
+        "Whisper (local) keeps everything on your device.\n\nContinue with Google Speech?"
+    ),
+    "export_title": "Rendering Video",
+    "stage_prepare_audio": "Preparing audio",
+    "stage_analyze_spectrum": "Analyzing spectrum",
+    "stage_render_frames": "Rendering frames",
+    "stage_finalize": "Finalizing video file",
+    "render_frames_detail": "Frame {current} / {total} • {fps} fps",
+    "update_title": "Mawj Update",
+    "stage_download_update": "Downloading update v{version}",
+    "update_ready_restart": "The update was downloaded and verified.\nMawj will now close and the installer will start.",
+    "update_verify_failed": "Security check failed: {error}\nThe file was deleted and nothing was installed.",
+    "update_no_checksum": "This release has no published SHA-256 checksum, so it cannot be installed automatically.\nOpening the release page instead.",
+    "update_no_releases": "No releases have been published yet. You are running v{version}.",
+    "update_rate_limited": "GitHub's rate limit was reached. Please try again in a few minutes.",
+    "update_auto_check": "Check for updates automatically on startup",
+    "update_later": "Later",
+    "update_skip": "Skip This Version",
+    "update_now": "Update Now",
+    "update_notes": "What's new",
+    "update_dev_mode": "You are running Mawj from source. Use git pull, or download the installer from the release page.",
+    "open_release_page": "Open Release Page",
+    "current_version": "Current version: v{version}",
+})
+
+TRANSLATIONS["ar"].update({
+    "developed_by": "من تطوير إسلام علي • ومساهمي مَوْج",
+    "copyright_line": "© 2026 إسلام علي ومساهمو مَوْج • رخصة MIT",
+    "progress_cancel": "إلغاء",
+    "progress_cancelling": "جاري الإلغاء...",
+    "progress_step": "الخطوة {index} من {count}",
+    "progress_elapsed": "الوقت المنقضي {elapsed}",
+    "progress_remaining": "متبقٍ تقريباً {eta}",
+    "progress_working": "جاري العمل...",
+    "task_cancelled": "تم إلغاء العملية.",
+    "load_media_title": "تحميل الوسائط",
+    "stage_extract_audio": "استخراج المسار الصوتي",
+    "stage_decode_audio": "فك ترميز الصوت",
+    "stage_analyze_audio": "تحليل الصوت",
+    "load_failed": "تعذر تحميل الملف:\n{error}",
+    "transcribe_title": "استخراج الكلام بالذكاء الاصطناعي",
+    "stage_check_model": "فحص نموذج الذكاء الاصطناعي",
+    "stage_download_model": "تحميل نموذج الذكاء الاصطناعي ({model})",
+    "stage_load_model": "تحميل النموذج في الذاكرة",
+    "stage_transcribe": "استخراج الكلام",
+    "stage_upload_google": "إرسال الصوت إلى Google Speech",
+    "google_privacy_title": "التعرف على الكلام عبر الإنترنت",
+    "google_privacy_msg": (
+        "محرك Google Speech يرفع ملفك الصوتي إلى خوادم جوجل عبر الإنترنت.\n"
+        "أما Whisper (المحلي) فيبقي كل شيء على جهازك.\n\nهل تريد المتابعة باستخدام Google Speech؟"
+    ),
+    "export_title": "تصدير الفيديو",
+    "stage_prepare_audio": "تجهيز الصوت",
+    "stage_analyze_spectrum": "تحليل الطيف الصوتي",
+    "stage_render_frames": "رسم الإطارات",
+    "stage_finalize": "إنهاء ملف الفيديو",
+    "render_frames_detail": "الإطار {current} / {total} • {fps} إطار/ث",
+    "update_title": "تحديث مَوْج",
+    "stage_download_update": "تحميل التحديث v{version}",
+    "update_ready_restart": "تم تحميل التحديث والتحقق من سلامته.\nسيتم إغلاق مَوْج الآن وتشغيل المثبّت.",
+    "update_verify_failed": "فشل فحص الأمان: {error}\nتم حذف الملف ولم يتم تثبيت أي شيء.",
+    "update_no_checksum": "هذا الإصدار لا يحتوي على بصمة SHA-256 منشورة، لذلك لا يمكن تثبيته تلقائياً.\nسيتم فتح صفحة الإصدار بدلاً من ذلك.",
+    "update_no_releases": "لم يتم نشر أي إصدار بعد. أنت تستخدم v{version}.",
+    "update_rate_limited": "تم الوصول للحد المسموح من طلبات GitHub. حاول مرة أخرى بعد دقائق.",
+    "update_auto_check": "التحقق من التحديثات تلقائياً عند تشغيل البرنامج",
+    "update_later": "لاحقاً",
+    "update_skip": "تخطي هذا الإصدار",
+    "update_now": "حدّث الآن",
+    "update_notes": "ما الجديد",
+    "update_dev_mode": "أنت تشغّل مَوْج من الكود المصدري. استخدم git pull أو حمّل المثبّت من صفحة الإصدار.",
+    "open_release_page": "فتح صفحة الإصدار",
+    "current_version": "الإصدار الحالي: v{version}",
+})
 
 
 @dataclass

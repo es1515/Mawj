@@ -1,0 +1,7 @@
+# Development, testing, auditing and packaging tools
+-r requirements.txt
+
+pytest>=8.0.0
+pyflakes>=3.2.0
+pyinstaller>=6.5.0
+pip-audit>=2.7.0

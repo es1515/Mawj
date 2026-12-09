@@ -3,9 +3,8 @@ Interactive Canvas View for Mawj (مَوْج)
 Displays real-time 60 FPS visualizer preview and allows interactive mouse drag-and-drop placement.
 """
 
+import logging
 import os
-import subprocess
-import tempfile
 import time
 from typing import Optional
 import numpy as np
@@ -19,7 +18,11 @@ from PyQt6.QtGui import (
 from mawj.config import VisualizerSettings, SubtitleSettings, PRESET_GRADIENTS
 from mawj.core.audio_processor import AudioProcessor
 from mawj.core.subtitle_engine import SubtitleEngine
+from mawj.utils.ffmpeg import run_ffmpeg
+from mawj.utils.paths import new_temp_path
 from mawj.visualizers import get_visualizer
+
+log = logging.getLogger(__name__)
 
 
 class CanvasView(QWidget):
@@ -76,17 +79,20 @@ class CanvasView(QWidget):
         if path and os.path.exists(path):
             ext = os.path.splitext(path)[1].lower()
             if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
-                tmp_bg = os.path.join(tempfile.gettempdir(), f"bg_preview_{os.getpid()}.png")
-                cmd = ["ffmpeg", "-y", "-ss", "00:00:01", "-i", path, "-vframes", "1", tmp_bg]
-                subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                if os.path.exists(tmp_bg):
-                    self.bg_image = QImage(tmp_bg)
+                tmp_bg = new_temp_path(".png", prefix="bg_preview_")
+                self.bg_image = None
+                for seek in ("1", "0"):  # Very short clips may not have a frame at 1s
                     try:
-                        os.remove(tmp_bg)
-                    except OSError:
-                        pass
-                else:
-                    self.bg_image = None
+                        run_ffmpeg(["-ss", seek, "-i", path, "-frames:v", "1", tmp_bg])
+                    except Exception as exc:
+                        log.warning("Preview frame extraction failed: %s", exc)
+                    if os.path.exists(tmp_bg) and os.path.getsize(tmp_bg) > 0:
+                        self.bg_image = QImage(tmp_bg)
+                        break
+                try:
+                    os.remove(tmp_bg)
+                except OSError:
+                    pass
             else:
                 self.bg_image = QImage(path)
 

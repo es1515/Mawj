@@ -1,0 +1,37 @@
+name: Bug report / الإبلاغ عن مشكلة
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Mawj version
+      description: Shown in Guide & Updates (e.g. 1.2.0)
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run Mawj?
+      options: [Installer (Mawj_Setup.exe), Portable zip, From source]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Load an MP3...\n2. Click Export..."
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt (optional)
+      description: "%LOCALAPPDATA%\Mawj\logs\mawj.log — remove anything private before pasting."
+      render: text

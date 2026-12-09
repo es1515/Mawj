@@ -1,0 +1,1 @@
+"""Mawj (مَوْج) gui package."""

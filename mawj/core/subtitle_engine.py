@@ -4,10 +4,10 @@ Handles speech-to-text audio transcription, SRT/VTT import/export,
 timestamp queries, and canvas typography rendering with custom fonts and styles.
 """
 
+import logging
 import os
 import re
-import tempfile
-import subprocess
+import threading
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -16,7 +16,6 @@ from PyQt6.QtGui import (
     QPainter, QColor, QFont, QPen, QBrush,
     QPainterPath, QFontMetrics
 )
-import speech_recognition as sr
 
 try:
     from faster_whisper import WhisperModel
@@ -26,6 +25,24 @@ except ImportError:
     HAS_FASTER_WHISPER = False
 
 from mawj.config import SubtitleSettings
+from mawj.core.tasks import ProgressReporter, TaskCancelled, ensure_reporter
+from mawj.utils.ffmpeg import run_ffmpeg, probe_duration
+from mawj.utils.paths import new_temp_path
+
+log = logging.getLogger(__name__)
+
+MAX_SUBTITLE_FILE_BYTES = 20 * 1024 * 1024
+_model_cache = {}
+_model_cache_lock = threading.Lock()
+# Set once a GPU run fails because CUDA libraries are missing/broken (e.g. an NVIDIA card
+# without cuBLAS/cuDNN installed). All later runs then go straight to CPU.
+_cuda_unusable = False
+_GPU_ERROR_HINTS = ("cuda", "cublas", "cudnn", "cannot be loaded", "out of memory", "gpu")
+
+
+def _is_gpu_runtime_error(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return isinstance(exc, (RuntimeError, OSError)) and any(h in msg for h in _GPU_ERROR_HINTS)
 
 
 @dataclass
@@ -72,29 +89,37 @@ class SubtitleEngine:
                 f.write(f"{idx}\n{start_str} --> {end_str}\n{item.text}\n\n")
 
     def import_srt(self, file_path: str) -> int:
-        """Parse an SRT file and load subtitle items."""
+        """Parse an SRT or WebVTT file and load subtitle items (replaces current items)."""
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"SRT file not found: {file_path}")
+        if os.path.getsize(file_path) > MAX_SUBTITLE_FILE_BYTES:
+            raise ValueError("Subtitle file is too large (limit is 20 MB).")
 
-        self.clear()
-        with open(file_path, "r", encoding="utf-8", errors="replace") as f:
-            content = f.read()
+        with open(file_path, "r", encoding="utf-8-sig", errors="replace") as f:
+            content = f.read().replace("\r\n", "\n").replace("\r", "\n")
 
-        # Regular expression for SRT blocks
+        # Cue timing line: SRT "00:00:01,000 --> 00:00:02,000" or VTT "00:01.000 --> 00:02.000"
+        time_re = r"((?:\d{1,2}:)?\d{1,2}:\d{2}[,\.]\d{1,3})"
         pattern = re.compile(
-            r"(\d+)\s*\n(\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[,\.]\d{3})\s*\n(.*?)(?=\n\s*\n|\Z)",
+            time_re + r"\s*-->\s*" + time_re + r"[^\n]*\n(.*?)(?=\n\s*\n|\Z)",
             re.DOTALL
         )
 
-        matches = pattern.findall(content)
-        for _, start_str, end_str, text in matches:
-            start_sec = self._parse_srt_time(start_str)
-            end_sec = self._parse_srt_time(end_str)
-            clean_text = "\n".join([line.strip() for line in text.strip().splitlines() if line.strip()])
+        new_items: List[SubtitleItem] = []
+        for start_str, end_str, text in pattern.findall(content):
+            try:
+                start_sec = self._parse_srt_time(start_str)
+                end_sec = self._parse_srt_time(end_str)
+            except ValueError:
+                continue
+            if end_sec < start_sec:
+                continue
+            lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+            clean_text = "\n".join(re.sub(r"<[^>]+>", "", ln) for ln in lines).strip()
             if clean_text:
-                self.items.append(SubtitleItem(start_sec, end_sec, clean_text))
+                new_items.append(SubtitleItem(start_sec, end_sec, clean_text))
 
-        self.items.sort(key=lambda x: x.start_time)
+        self.items = sorted(new_items, key=lambda x: x.start_time)
         return len(self.items)
 
     @staticmethod
@@ -108,12 +133,13 @@ class SubtitleEngine:
 
     @staticmethod
     def _parse_srt_time(time_str: str) -> float:
-        """Parse HH:MM:SS,mmm or HH:MM:SS.mmm to seconds."""
-        time_str = time_str.replace(",", ".")
-        parts = time_str.strip().split(":")
-        hrs = float(parts[0])
-        mins = float(parts[1])
-        secs = float(parts[2])
+        """Parse HH:MM:SS,mmm, HH:MM:SS.mmm or MM:SS.mmm to seconds."""
+        parts = time_str.strip().replace(",", ".").split(":")
+        if len(parts) == 2:
+            parts.insert(0, "0")
+        if len(parts) != 3:
+            raise ValueError(f"Invalid timestamp: {time_str}")
+        hrs, mins, secs = float(parts[0]), float(parts[1]), float(parts[2])
         return hrs * 3600.0 + mins * 60.0 + secs
 
     def auto_transcribe(
@@ -123,57 +149,129 @@ class SubtitleEngine:
         chunk_duration: float = 6.0,
         progress_callback=None,
         engine: str = "whisper",
-        whisper_model: str = "small"
+        whisper_model: str = "small",
+        reporter: Optional[ProgressReporter] = None,
+    ) -> List[SubtitleItem]:
+        """Transcribe and merge the result into this engine's items (returns all items)."""
+        new_items = self.transcribe(
+            audio_file_path, lang=lang, chunk_duration=chunk_duration,
+            progress_callback=progress_callback, engine=engine,
+            whisper_model=whisper_model, reporter=reporter,
+        )
+        self.merge_items(new_items)
+        return self.items
+
+    def merge_items(self, new_items: List[SubtitleItem]):
+        if new_items:
+            self.items.extend(new_items)
+            self.items.sort(key=lambda x: x.start_time)
+
+    def transcribe(
+        self,
+        audio_file_path: str,
+        lang: str = "ar-SA",
+        chunk_duration: float = 6.0,
+        progress_callback=None,
+        engine: str = "whisper",
+        whisper_model: str = "small",
+        reporter: Optional[ProgressReporter] = None,
     ) -> List[SubtitleItem]:
         """
-        Transcribe speech from audio file.
-        Supports:
-          1. 'whisper' (faster-whisper local AI with CUDA GPU acceleration, Silero VAD,
-             and deep contextual Arabic understanding without word omission).
-          2. 'google' (Google SpeechRecognition cloud fallback).
-        """
-        if engine == "whisper" and HAS_FASTER_WHISPER:
-            try:
-                new_items = self._transcribe_whisper(
-                    audio_file_path=audio_file_path,
-                    lang=lang,
-                    model_size=whisper_model,
-                    progress_callback=progress_callback
-                )
-                if new_items:
-                    self.items.extend(new_items)
-                    self.items.sort(key=lambda x: x.start_time)
-                return self.items
-            except Exception as e:
-                # If local whisper fails for unexpected reason, log and fallback to google
-                print(f"[SubtitleEngine] Whisper failed ({e}), attempting Google Speech fallback...")
+        Transcribe speech and return NEW subtitle items without touching
+        self.items (safe to call from a worker thread).
 
-        return self._transcribe_google(
-            audio_file_path=audio_file_path,
-            lang=lang,
-            chunk_duration=chunk_duration,
-            progress_callback=progress_callback
-        )
+          * 'whisper' — local faster-whisper (CUDA when available, else CPU int8),
+            Silero VAD and an Arabic-aware prompt. Audio never leaves the device.
+          * 'google'  — online Google Web Speech. Only used when explicitly chosen;
+            a Whisper failure is reported instead of silently uploading audio.
+        """
+        reporter = ensure_reporter(reporter)
+        if progress_callback is not None:
+            original = reporter._on_progress
+
+            def _bridge(info, _orig=original):
+                if _orig:
+                    _orig(info)
+                if info.fraction is not None and reporter.current_stage and \
+                        reporter.current_stage.key in ("stage_transcribe", "stage_upload_google"):
+                    progress_callback(int(info.fraction * 100))
+            reporter._on_progress = _bridge
+
+        if engine == "google":
+            return self._transcribe_google(audio_file_path, lang, chunk_duration, reporter)
+        if not HAS_FASTER_WHISPER:
+            raise RuntimeError("faster-whisper is not installed; local AI transcription is unavailable.")
+        return self._transcribe_whisper(audio_file_path, lang, whisper_model, reporter)
+
+    @staticmethod
+    def _load_whisper(model_path: str):
+        """Load (and cache) a Whisper model on CUDA when usable, otherwise CPU int8. Returns (model, device)."""
+        use_cuda = not _cuda_unusable and ctranslate2.get_cuda_device_count() > 0
+        device = "cuda" if use_cuda else "cpu"
+        compute_type = "float16" if use_cuda else "int8"
+        key = (model_path, device, compute_type)
+        with _model_cache_lock:
+            if key in _model_cache:
+                return _model_cache[key], device
+            try:
+                model = WhisperModel(model_path, device=device, compute_type=compute_type)
+            except Exception as exc:
+                if device == "cpu":
+                    raise
+                log.warning("Whisper on CUDA failed (%s); falling back to CPU int8", exc)
+                device, key = "cpu", (model_path, "cpu", "int8")
+                model = WhisperModel(model_path, device="cpu", compute_type="int8")
+            _model_cache.clear()  # keep at most one model in memory
+            _model_cache[key] = model
+            return model, device
 
     def _transcribe_whisper(
         self,
         audio_file_path: str,
         lang: str,
-        model_size: str = "small",
-        progress_callback=None
+        model_size: str,
+        reporter: ProgressReporter,
     ) -> List[SubtitleItem]:
-        """
-        High-accuracy local transcription using faster-whisper with Silero VAD.
-        Supports hardware acceleration (CUDA/NVIDIA) with automatic CPU fallback.
-        """
-        device = "cuda" if (HAS_FASTER_WHISPER and ctranslate2.get_cuda_device_count() > 0) else "cpu"
-        compute_type = "float16" if device == "cuda" else "int8"
+        from mawj.core.model_manager import ensure_model, local_model_path
 
+        cached = local_model_path(model_size)
+        count = 2 if cached else 3
+        idx = 1
+        if cached:
+            model_path = cached
+        else:
+            model_path = ensure_model(model_size, reporter, stage_index=idx, stage_count=count)
+            idx += 1
+
+        reporter.stage("stage_load_model", idx, count, model=model_size)
+        reporter.busy()
+        model, device = self._load_whisper(model_path)
+        idx += 1
+        reporter.check_cancelled()
+
+        reporter.stage("stage_transcribe", idx, count)
         try:
-            model = WhisperModel(model_size, device=device, compute_type=compute_type)
-        except Exception:
-            # Fallback to CPU if CUDA context fails
-            model = WhisperModel(model_size, device="cpu", compute_type="int8")
+            return self._decode_whisper(model, audio_file_path, lang, reporter)
+        except TaskCancelled:
+            raise
+        except Exception as exc:
+            if device != "cuda" or not _is_gpu_runtime_error(exc):
+                raise
+            # CUDA was detected but its runtime libraries are unusable: retry transparently on CPU.
+            global _cuda_unusable
+            _cuda_unusable = True
+            log.warning("Whisper GPU decoding failed (%s); retrying on CPU", exc)
+            with _model_cache_lock:
+                _model_cache.clear()
+            reporter.stage("stage_load_model", idx - 1, count, model=model_size)
+            reporter.busy()
+            model, _device = self._load_whisper(model_path)
+            reporter.stage("stage_transcribe", idx, count)
+            return self._decode_whisper(model, audio_file_path, lang, reporter)
+
+    @staticmethod
+    def _decode_whisper(model, audio_file_path: str, lang: str, reporter: ProgressReporter) -> List[SubtitleItem]:
+        reporter.check_cancelled()
 
         target_lang = "ar" if lang.startswith("ar") else ("en" if lang.startswith("en") else None)
 
@@ -183,6 +281,7 @@ class SubtitleEngine:
         else:
             initial_prompt = "Accurate transcription with complete sentences and proper punctuation, without omissions."
 
+        reporter.progress(0.0)
         segments, info = model.transcribe(
             audio_file_path,
             language=target_lang,
@@ -202,12 +301,14 @@ class SubtitleEngine:
             word_timestamps=True
         )
 
-        total_duration = max(0.1, info.duration) if (info and hasattr(info, "duration") and info.duration) else 1.0
+        total_duration = max(0.1, info.duration) if (info and getattr(info, "duration", None)) else None
         new_items: List[SubtitleItem] = []
 
-        for seg in segments:
+        for seg in segments:  # Generator: decoding happens lazily here
+            if reporter.cancelled:
+                raise TaskCancelled()
             # If word timestamps are present, chunk long segments into natural subtitle lines
-            if hasattr(seg, "words") and seg.words and len(seg.words) > 6:
+            if getattr(seg, "words", None) and len(seg.words) > 6:
                 curr_words = []
                 chunk_start = None
                 for w in seg.words:
@@ -240,43 +341,39 @@ class SubtitleEngine:
                         text=text
                     ))
 
-            if progress_callback:
-                progress_callback(int(min(99, (seg.end / total_duration) * 100)))
+            if total_duration:
+                reporter.progress(min(0.99, seg.end / total_duration), seg.end, total_duration, "seconds")
 
-        if progress_callback:
-            progress_callback(100)
-
+        reporter.progress(1.0, total_duration, total_duration, "seconds")
         return new_items
 
     def _transcribe_google(
         self,
         audio_file_path: str,
-        lang: str = "ar-SA",
-        chunk_duration: float = 6.0,
-        progress_callback=None
+        lang: str,
+        chunk_duration: float,
+        reporter: ProgressReporter,
     ) -> List[SubtitleItem]:
-        """SpeechRecognition Google Web Speech cloud fallback."""
-        recognizer = sr.Recognizer()
+        """SpeechRecognition Google Web Speech (online; only when the user chose it)."""
+        import speech_recognition as sr
 
-        # Convert to 16kHz mono WAV for high-accuracy speech recognition
-        temp_wav = os.path.join(tempfile.gettempdir(), f"stt_tmp_{os.getpid()}.wav")
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", audio_file_path,
-            "-acodec", "pcm_s16le",
-            "-ac", "1",
-            "-ar", "16000",
-            temp_wav
-        ]
-        subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+        recognizer = sr.Recognizer()
+        temp_wav = new_temp_path(".wav", prefix="stt_")
+
+        reporter.stage("stage_decode_audio", 1, 2)
+        run_ffmpeg(
+            ["-i", audio_file_path, "-vn", "-acodec", "pcm_s16le", "-ac", "1", "-ar", "16000", temp_wav],
+            reporter=reporter, duration=probe_duration(audio_file_path),
+        )
 
         try:
+            reporter.stage("stage_upload_google", 2, 2)
+            new_items: List[SubtitleItem] = []
             with sr.AudioFile(temp_wav) as source:
                 total_duration = source.DURATION
-                new_items: List[SubtitleItem] = []
-
                 curr_offset = 0.0
                 while curr_offset < total_duration:
+                    reporter.check_cancelled()
                     segment_len = min(chunk_duration, total_duration - curr_offset)
                     audio_segment = recognizer.record(source, duration=segment_len)
 
@@ -288,25 +385,19 @@ class SubtitleEngine:
                                 end_time=round(curr_offset + segment_len, 2),
                                 text=text.strip()
                             ))
-                    except (sr.UnknownValueError, sr.RequestError):
+                    except sr.UnknownValueError:
                         pass
+                    except sr.RequestError as exc:
+                        raise RuntimeError(f"Google Speech is unreachable: {exc}") from exc
 
                     curr_offset += segment_len
-                    if progress_callback:
-                        progress_callback(int(min(100, (curr_offset / total_duration) * 100)))
-
-            if new_items:
-                self.items.extend(new_items)
-                self.items.sort(key=lambda x: x.start_time)
-
-            return self.items
-
+                    reporter.progress(min(1.0, curr_offset / total_duration), curr_offset, total_duration, "seconds")
+            return new_items
         finally:
-            if os.path.exists(temp_wav):
-                try:
-                    os.remove(temp_wav)
-                except OSError:
-                    pass
+            try:
+                os.remove(temp_wav)
+            except OSError:
+                pass
 
     @staticmethod
     def wrap_text(text: str, metrics: QFontMetrics, max_width: float) -> List[str]:

@@ -39,58 +39,53 @@
 
 ---
 
+### و. شاشة تقدم لكل عملية طويلة (Progress for Everything)
+- أي عملية قد تستغرق أكثر من لحظة (تحميل وسائط، تحميل نموذج AI، استخراج كلام، تصدير، تحميل تحديث) تُشغَّل عبر
+  `mawj.gui.progress_dialog.run_with_progress` وتبلغ عن تقدمها بـ `ProgressReporter` (`mawj/core/tasks.py`):
+  خطوة/عدد الخطوات، نسبة، تفاصيل (ميجابايت/سرعة/إطارات/زمن)، وزر إلغاء فعّال (`TaskCancelled`).
+- المحركات (core) لا تعتمد على Qt في الإبلاغ عن التقدم، وأي نص يظهر للمستخدم يُضاف بالعربية والإنجليزية في `config.py`.
+
+### ز. الأمان أولاً (Security First)
+- رقم الإصدار له مصدر واحد فقط: `mawj/__init__.py`. لا تكتب رقم إصدار في أي مكان آخر (يتحقق منه `scripts/check_release.py`).
+- كل التحميلات تمر عبر `mawj/utils/downloader.py`: HTTPS فقط، قائمة مضيفين مسموحة، حد أقصى للحجم، وتحقق إلزامي من SHA-256 قبل الاستخدام.
+- FFmpeg يُستدعى فقط عبر `mawj/utils/ffmpeg.py` (قائمة وسائط بدون shell، بدون نوافذ كونسول، مع تقدم وإلغاء).
+- الملفات المؤقتة في مجلد الجلسة الخاص (`mawj/utils/paths.py`)، والسجلات في `%LOCALAPPDATA%\Mawj\logs`.
+- لا يتم رفع صوت المستخدم لأي خدمة سحابية إلا باختياره الصريح وبعد تأكيد الخصوصية.
+- المثبّت يثبت دائماً داخل مجلد `Mawj` مخصص، وأداة الإزالة تحذف فقط ما ثبّته البرنامج.
+
+---
+
 ## 3. الهيكل المعماري للكود (Architecture Structure)
 
 ```text
 Sound spectrum/
-├── AGENT.md                 # هذا الملف: القواعد والمعايير
-├── verify_pre_build.py      # سكربت الفحص الشامل قبل البناء (21 فحصاً مؤتمتاً)
-├── mawj/                    # الحزمة البرمجية الأساسية للتطبيق
-│   ├── __init__.py
-│   ├── config.py            # الإعدادات وثوابت البرنامج والترجمات (AR/EN)
-│   ├── core/                # نواة معالجة الصوت والفيديو
-│   │   ├── __init__.py
-│   │   ├── audio_processor.py # تحليل الصوت، استخراج FFT، حساب الترددات
-│   │   ├── video_engine.py    # تصدير الفيديو ودمج الخلفية والصوت عبر FFmpeg
-│   │   ├── video_player.py    # فك تشفير وتزامن إطارات الفيديو الحركية
-│   │   └── subtitle_engine.py # معالجة الترجمة والـ Speech-to-Text وتوليد SRT
-│   ├── visualizers/         # محركات رسم وتصميم أشكال الموجات المختلفة
-│   │   ├── __init__.py
-│   │   ├── base.py          # الفئة الأساسية للمصمم (BaseVisualizer)
-│   │   ├── neon_bars.py     # أعمدة متوهجة ناعمة (Neon Rounded Bars)
-│   │   ├── rounded_bars.py  # أعمدة دائرية استوديو (Rounded EQ)
-│   │   ├── smooth_curve.py  # منحنى بيزيه انسيابي سائل (Smooth Liquid Wave)
-│   │   ├── radial_circle.py # طيف دائري نبضي (Radial Circular Spectrum)
-│   │   ├── double_mirror.py # موجة مزدوجة متطابقة في المنتصف (Dual Mirror)
-│   │   ├── particle_cloud.py# جزيئات ونقاط صوتية متطايرة (Particle Cloud)
-│   │   └── laser_grid.py    # خطوط ليزر سايبورغ (Cyberpunk Laser)
-│   ├── gui/                 # واجهة المستخدم الرسومية (PyQt6)
-│   │   ├── __init__.py
-│   │   ├── main_window.py   # النافذة الرئيسية والتنسيق العام
-│   │   ├── title_bar.py     # شريط العنوان المخصص الفريد وأزرار التحكم
-│   │   ├── custom_widgets.py# القوائم المنسدلة بتصميم مميز غير افتراضي
-│   │   ├── canvas_view.py   # مساحة العرض والمعاينة الحية والتفاعل بالسحب
-│   │   ├── controls_panel.py# لوحة التحكم بالموجة، الألوان، الخطوط، الخلفية
-│   │   ├── subtitle_panel.py# لوحة التحكم بالترجمة والنصوص
-│   │   ├── export_panel.py  # لوحة التحكم بالتصدير وإنتاج الفيديو
-│   │   └── theme.py         # الأنماط الداكنة والحديثة (QSS)
-│   └── utils/               # أدوات مساعدة للأيقونات والخطوط والألوان
-│       ├── __init__.py
-│       ├── asset_helper.py  # الوصول الآمن للأيقونات والملفات المدمجة
-│       ├── font_loader.py   # فحص واختيار خطوط ويندوز
-│       └── logo_generator.py# توليد شعار البرنامج وأيقونة الـ EXE
-├── tests/                   # الاختبارات المؤتمتة الشاملة
-│   ├── test_audio_processor.py
-│   ├── test_visualizers.py
-│   ├── test_subtitle_engine.py
-│   ├── test_video_engine.py
-│   └── test_gui_integration.py
-├── main.py                  # نقطة الانطلاق لتشغيل التطبيق مع اصطياد الأخطاء
-└── build_exe.py             # سكربت التجميع والتغليف لإنتاج Mawj.exe
+├── AGENT.md / README.md / CONTRIBUTING.md / SECURITY.md / CHANGELOG.md
+├── LICENSE                  # MIT — © 2026 Eslam Ali and Mawj Contributors
+├── main.py                  # نقطة الانطلاق (+ --version و --self-test)
+├── build_exe.py             # بناء onedir إلى dist/Mawj/ مع بيانات الإصدار والمؤلف
+├── verify_pre_build.py      # الفحص الشامل قبل البناء
+├── requirements*.txt / constraints.txt
+├── scripts/check_release.py # فحص اتساق الإصدار والـ CHANGELOG والـ tag
+├── installer/
+│   ├── install_core.py      # محرك التثبيت/الترقية/الإزالة الآمن (قابل للاختبار)
+│   ├── setup_wizard.py      # واجهة المثبّت (GUI و --silent و --update)
+│   ├── build_installer.py   # بناء dist/Mawj_Setup.exe
+│   └── Mawj_Setup.iss       # بديل Inno Setup
+├── mawj/
+│   ├── __init__.py          # الإصدار وبيانات المؤلف (المصدر الوحيد)
+│   ├── config.py            # الإعدادات والترجمات (AR/EN)
+│   ├── core/                # audio_processor, subtitle_engine, model_manager, video_engine, video_player, tasks
+│   ├── gui/                 # main_window, panels, progress_dialog, update_ui, about_dialog, theme...
+│   ├── utils/               # ffmpeg, downloader, updater, paths, logging_setup, formatting, fonts, assets
+│   └── visualizers/         # محركات الموجات السبعة
+├── tests/                   # اختبارات pytest (وحدات، تكامل، واجهة، أمان التحميل، المثبّت)
+└── .github/                 # CI و Release و CodeQL و Dependabot وقوالب المشاكل
 ```
 
 ---
 
 ## 4. إرشادات التطوير والتأكيد (Development Workflow)
-1. تشغيل `python verify_pre_build.py` للتأكد من اجتياز الـ 21 فحصاً بنسبة 100%.
-2. تشغيل `python build_exe.py` للتجميع التلقائي لملف `dist/Mawj.exe`.
+1. `python -m pytest -q` و `python -m pyflakes mawj main.py build_exe.py verify_pre_build.py tests installer scripts` بدون أي خطأ أو تحذير.
+2. `python verify_pre_build.py` لاجتياز الفحص الشامل.
+3. `python build_exe.py` ثم `dist\Mawj\Mawj.exe --self-test` ثم `python installer/build_installer.py`.
+4. الإصدار: عدّل `mawj/__init__.py` و `CITATION.cff` و `CHANGELOG.md` ثم `git tag vX.Y.Z` و `git push origin main vX.Y.Z` — الباقي يتم تلقائياً عبر GitHub Actions.

@@ -5,6 +5,7 @@ Unit and Integration Tests for AudioProcessor in Mawj
 import os
 import tempfile
 import subprocess
+from mawj.utils.ffmpeg import get_ffmpeg_exe, popen_kwargs
 import numpy as np
 import soundfile as sf
 import pytest
@@ -41,7 +42,7 @@ def synthetic_video(synthetic_wav):
     
     # Generate a test video using ffmpeg testsrc and our synthetic wav
     cmd = [
-        "ffmpeg", "-y",
+        get_ffmpeg_exe(), "-y",
         "-f", "lavfi", "-i", "testsrc=size=640x360:rate=30",
         "-i", synthetic_wav,
         "-t", "2.0",
@@ -49,7 +50,7 @@ def synthetic_video(synthetic_wav):
         "-c:a", "aac",
         mp4_path
     ]
-    subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, **popen_kwargs())
     yield mp4_path
     
     if os.path.exists(mp4_path):

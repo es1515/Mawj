@@ -5,11 +5,13 @@ and bilingual controls.
 """
 
 import os
-from PyQt6.QtCore import Qt, QUrl
+import logging
+
+from PyQt6.QtCore import Qt, QUrl, QTimer
 from PyQt6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QTabWidget, QSlider, QStatusBar, QApplication,
-    QSplitter, QFrame, QSizeGrip
+    QSplitter, QFrame, QSizeGrip, QMessageBox
 )
 from PyQt6.QtGui import QIcon
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput, QVideoSink, QVideoFrame
@@ -18,7 +20,7 @@ from mawj.config import (
     APP_NAME, APP_SUBTITLE,
     TRANSLATIONS, VisualizerSettings, SubtitleSettings
 )
-from mawj.core.audio_processor import AudioProcessor
+from mawj.core.audio_processor import AudioProcessor, is_video_file
 from mawj.core.subtitle_engine import SubtitleEngine
 from mawj.gui.title_bar import CustomTitleBar
 from mawj.gui.canvas_view import CanvasView
@@ -26,9 +28,11 @@ from mawj.gui.controls_panel import ControlsPanel
 from mawj.gui.subtitle_panel import SubtitlePanel
 from mawj.gui.export_panel import ExportPanel
 from mawj.gui.theme import get_theme_qss
+from mawj.gui.progress_dialog import run_with_progress
 from mawj.utils.asset_helper import get_asset_path
 from mawj.utils.font_loader import get_arabic_font, get_english_font, init_custom_fonts
 
+log = logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
     """Main application window for Mawj."""
@@ -66,6 +70,9 @@ class MainWindow(QMainWindow):
 
         self._init_ui()
         self.set_language("en")
+
+        # Quiet background update check shortly after startup (at most once a day)
+        QTimer.singleShot(4000, self._auto_check_updates)
 
     def _init_ui(self):
         self.setWindowTitle(f"{APP_NAME} | {APP_SUBTITLE}")
@@ -277,40 +284,64 @@ class MainWindow(QMainWindow):
         self.panel_subtitles.update_translations(lang)
         self.panel_export.update_translations(lang)
 
+    def _load_media_async(self, path: str, as_video: bool):
+        """Decode audio on a background thread behind a live progress screen."""
+        t = TRANSLATIONS[self.current_lang]
+
+        def task(reporter):
+            loaded = AudioProcessor()
+            loaded.load_file(path, reporter=reporter)
+            return loaded
+
+        def done(loaded: AudioProcessor):
+            self.player.stop()
+            self.audio_processor.adopt(loaded)
+            if as_video:
+                self._apply_loaded_video(path)
+            else:
+                self._apply_loaded_audio(path)
+
+        def failed(err: str):
+            QMessageBox.critical(self, "Mawj", t["load_failed"].format(error=err))
+
+        run_with_progress(self, t["load_media_title"], task, lang=self.current_lang,
+                          on_success=done, on_error=failed)
+
     def _on_audio_loaded(self, path: str):
         # If user loaded a video file into audio source, handle with full video pipeline
-        ext = os.path.splitext(path)[1].lower() if path else ""
-        if ext in {".mp4", ".mov", ".mkv", ".avi", ".webm"}:
-            self._on_video_loaded(path)
-            return
+        self._load_media_async(path, as_video=is_video_file(path))
 
-        self.audio_processor.load_file(path)
+    def _on_video_loaded(self, path: str):
+        self._load_media_async(path, as_video=True)
+
+    def _apply_loaded_audio(self, path: str):
         self.panel_subtitles.set_audio_path(path)
         self.panel_controls.set_audio_info(os.path.basename(path), self.audio_processor.duration)
         self.title_bar.set_media_title(os.path.basename(path), f"{self.audio_processor.duration:.1f}s")
         self.player.setSource(QUrl.fromLocalFile(path))
+        self.btn_play.setText("▶")
         self.slider_time.setValue(0)
         self.canvas.set_playback_time(0.0)
         self.canvas.update()
 
-    def _on_video_loaded(self, path: str):
-        # Video file loaded: extract audio for spectrum calculations and use video as background
-        self.audio_processor.load_file(path)
+    def _apply_loaded_video(self, path: str):
+        # Video file loaded: audio drives the spectrum and the video becomes the background
         self.panel_subtitles.set_audio_path(path)
         self.panel_controls.set_audio_info(os.path.basename(path), self.audio_processor.duration)
         self.title_bar.set_media_title(os.path.basename(path), f"{self.audio_processor.duration:.1f}s")
-        
+
         # Load first frame into canvas
         self.canvas.set_background_image(path)
         self.panel_controls.set_bg_info(os.path.basename(path))
         self.panel_export.set_background_path(path)
-        
+
         # Stop any secondary player
         self.bg_player.stop()
         self.bg_player.setSource(QUrl())
 
         # Point primary player to video directly for 100% hardware-locked audio & video sync
         self.player.setSource(QUrl.fromLocalFile(path))
+        self.btn_play.setText("▶")
         self.slider_time.setValue(0)
         self.canvas.set_playback_time(0.0)
         self.canvas.update()
@@ -339,10 +370,7 @@ class MainWindow(QMainWindow):
     def _on_audio_cleared(self):
         self.player.stop()
         self.player.setSource(QUrl())
-        self.audio_processor.audio_data = None
-        self.audio_processor.sr = 44100
-        self.audio_processor.duration = 0.0
-        self.audio_processor.file_path = None
+        self.audio_processor.clear()
         self.panel_subtitles.set_audio_path(None)
         self.title_bar.clear_media()
         self.slider_time.setValue(0)
@@ -367,6 +395,11 @@ class MainWindow(QMainWindow):
         from mawj.gui.about_dialog import AboutDialog
         dlg = AboutDialog(lang=self.current_lang, initial_tab=2, parent=self)
         dlg.exec()
+
+    def _auto_check_updates(self):
+        from mawj.gui.update_ui import AutoUpdateChecker
+        self._auto_updater = AutoUpdateChecker(self, lambda: self.current_lang)
+        self._auto_updater.start_if_due()
 
     def _on_image_dimensions_detected(self, w: int, h: int):
         self.panel_export.update_custom_aspect(w, h)

@@ -7,6 +7,9 @@ visualizers, and configurations before compilation.
 import sys
 import os
 import subprocess
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("MAWJ_DISABLE_UPDATE_CHECK", "1")
 import tempfile
 import numpy as np
 
@@ -69,13 +72,20 @@ def run_all_checks() -> bool:
     except Exception as e:
         log_check("استيراد جميع المكتبات الأساسية", False, str(e))
 
-    # Check FFmpeg
+    # Check FFmpeg (bundled via imageio-ffmpeg; no system install required)
     try:
-        res = subprocess.run(["ffmpeg", "-version"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        has_ffmpeg = (res.returncode == 0)
-        log_check("التحقق من توفر FFmpeg في النظام", has_ffmpeg)
+        from mawj.utils.ffmpeg import get_ffmpeg_exe, ffmpeg_version
+        log_check("التحقق من توفر FFmpeg المدمج مع البرنامج", bool(ffmpeg_version()), get_ffmpeg_exe())
     except Exception as e:
-        log_check("التحقق من توفر FFmpeg في النظام", False, str(e))
+        log_check("التحقق من توفر FFmpeg المدمج مع البرنامج", False, str(e))
+
+    # Version consistency (single source of truth)
+    try:
+        import mawj
+        from mawj.config import APP_VERSION
+        log_check(f"توحيد رقم الإصدار من مصدر واحد (v{mawj.__version__})", APP_VERSION == mawj.__version__)
+    except Exception as e:
+        log_check("توحيد رقم الإصدار", False, str(e))
 
     # 2. Assets & Branding
     print(f"\n{BOLD}2. فحص الهوية والرموز والأصول (Brand Assets & Logo):{RESET}")
@@ -83,7 +93,8 @@ def run_all_checks() -> bool:
         from mawj.utils.logo_generator import generate_assets
         from mawj.utils.asset_helper import get_asset_path
         assets_dir = os.path.join(os.path.dirname(__file__), "mawj", "assets")
-        generate_assets(assets_dir)
+        if not os.path.exists(os.path.join(assets_dir, "logo.ico")):
+            generate_assets(assets_dir)
         ico_ok = os.path.exists(get_asset_path("logo.ico"))
         png_ok = os.path.exists(get_asset_path("logo.png"))
         log_check("توليد وتوفر أيقونة وشعار البرنامج (PNG & Multi-Res ICO)", ico_ok and png_ok)

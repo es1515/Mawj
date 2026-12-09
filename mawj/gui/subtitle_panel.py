@@ -3,13 +3,14 @@ Subtitle Panel for Mawj (مَوْج)
 Provides controls for Speech-to-Text, typography, Windows fonts, styles, and subtitle editing.
 """
 
+import logging
 from typing import Optional
-from PyQt6.QtCore import Qt, pyqtSignal, QThread
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QPushButton, QSlider, QGroupBox, QCheckBox,
     QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog,
-    QColorDialog, QScrollArea, QFrame, QMessageBox, QProgressBar
+    QColorDialog, QScrollArea, QFrame, QMessageBox
 )
 from PyQt6.QtGui import QColor
 
@@ -17,34 +18,9 @@ from mawj.config import TRANSLATIONS, SubtitleSettings
 from mawj.core.subtitle_engine import SubtitleEngine
 from mawj.utils.font_loader import get_available_fonts
 from mawj.gui.custom_widgets import ModernComboBox
+from mawj.gui.progress_dialog import run_with_progress
 
-
-class TranscribeWorker(QThread):
-    """Background thread for Speech-to-Text so GUI remains responsive."""
-    progress = pyqtSignal(int)
-    finished = pyqtSignal(list)
-    failed = pyqtSignal(str)
-
-    def __init__(self, engine: SubtitleEngine, audio_path: str, lang: str, stt_engine: str = "whisper", whisper_model: str = "small"):
-        super().__init__()
-        self.engine = engine
-        self.audio_path = audio_path
-        self.lang = lang
-        self.stt_engine = stt_engine
-        self.whisper_model = whisper_model
-
-    def run(self):
-        try:
-            items = self.engine.auto_transcribe(
-                audio_file_path=self.audio_path,
-                lang=self.lang,
-                progress_callback=lambda p: self.progress.emit(p),
-                engine=self.stt_engine,
-                whisper_model=self.whisper_model
-            )
-            self.finished.emit(items)
-        except Exception as e:
-            self.failed.emit(str(e))
+log = logging.getLogger(__name__)
 
 
 class SubtitlePanel(QWidget):
@@ -59,7 +35,7 @@ class SubtitlePanel(QWidget):
         self.sub_engine = sub_engine
         self.current_lang = "en"
         self.audio_path: Optional[str] = None
-        self._transcribe_thread: Optional[TranscribeWorker] = None
+        self._transcribing = False
 
         self._init_ui()
         self.update_translations("en")
@@ -122,11 +98,6 @@ class SubtitlePanel(QWidget):
         action_row.addWidget(self.btn_auto_transcribe, 2)
         action_row.addWidget(self.combo_stt_lang, 1)
         main_vbox.addLayout(action_row)
-
-        # Progress bar for transcription
-        self.progress_stt = QProgressBar()
-        self.progress_stt.setVisible(False)
-        main_vbox.addWidget(self.progress_stt)
 
         file_btn_row = QHBoxLayout()
         self.btn_import_srt = QPushButton()
@@ -291,53 +262,85 @@ class SubtitlePanel(QWidget):
         self.settingsChanged.emit()
 
     def _start_transcription(self):
+        t = TRANSLATIONS[self.current_lang]
         if not self.audio_path:
-            t = TRANSLATIONS[self.current_lang]
             QMessageBox.warning(self, "Mawj", t["no_audio_loaded"])
+            return
+        if self._transcribing:
             return
 
         lang = self.combo_stt_lang.currentData() or "ar-SA"
         stt_eng = self.combo_stt_engine.currentData() or "whisper"
         wh_mdl = self.combo_whisper_model.currentData() or "small"
 
-        self.progress_stt.setVisible(True)
-        self.progress_stt.setValue(0)
+        # Privacy: never upload audio without explicit consent
+        if stt_eng == "google":
+            answer = QMessageBox.question(
+                self, t["google_privacy_title"], t["google_privacy_msg"],
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+
+        audio_path = self.audio_path
+        engine = self.sub_engine
+
+        def task(reporter):
+            return engine.transcribe(audio_path, lang=lang, engine=stt_eng,
+                                     whisper_model=wh_mdl, reporter=reporter)
+
+        self._transcribing = True
         self.btn_auto_transcribe.setEnabled(False)
-
-        self._transcribe_thread = TranscribeWorker(
-            self.sub_engine, self.audio_path, lang,
-            stt_engine=stt_eng, whisper_model=wh_mdl
+        run_with_progress(
+            self, t["transcribe_title"], task, lang=self.current_lang,
+            on_success=self._on_transcribe_finished,
+            on_error=self._on_transcribe_failed,
+            on_cancel=self._on_transcribe_cancelled,
         )
-        self._transcribe_thread.progress.connect(self.progress_stt.setValue)
-        self._transcribe_thread.finished.connect(self._on_transcribe_finished)
-        self._transcribe_thread.failed.connect(self._on_transcribe_failed)
-        self._transcribe_thread.start()
 
-    def _on_transcribe_finished(self, items):
-        self.progress_stt.setVisible(False)
+    def _transcribe_done(self):
+        self._transcribing = False
         self.btn_auto_transcribe.setEnabled(True)
+
+    def _on_transcribe_finished(self, new_items):
+        self._transcribe_done()
+        self.sub_engine.merge_items(new_items)
         self.refresh_table()
         self.subtitlesChanged.emit()
         t = TRANSLATIONS[self.current_lang]
-        QMessageBox.information(self, "Mawj", t["transcribe_success"].format(count=len(items)))
+        if new_items:
+            QMessageBox.information(self, "Mawj", t["transcribe_success"].format(count=len(new_items)))
+        else:
+            QMessageBox.warning(self, "Mawj", t["transcribe_fail"])
 
     def _on_transcribe_failed(self, err: str):
-        self.progress_stt.setVisible(False)
-        self.btn_auto_transcribe.setEnabled(True)
+        self._transcribe_done()
         t = TRANSLATIONS[self.current_lang]
-        QMessageBox.warning(self, "Mawj", f"{t['transcribe_fail']}\n({err})")
+        QMessageBox.warning(self, "Mawj", t["transcribe_fail"] + "\n(" + err + ")")
+
+    def _on_transcribe_cancelled(self):
+        self._transcribe_done()
 
     def _import_srt(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import SRT / VTT", "", "Subtitle Files (*.srt *.vtt);;All Files (*.*)")
         if path:
-            self.sub_engine.import_srt(path)
+            try:
+                self.sub_engine.import_srt(path)
+            except Exception as exc:
+                log.warning("Subtitle import failed: %s", exc)
+                QMessageBox.warning(self, "Mawj", str(exc))
+                return
             self.refresh_table()
             self.subtitlesChanged.emit()
 
     def _export_srt(self):
         path, _ = QFileDialog.getSaveFileName(self, "Export SRT", "subtitles.srt", "SRT Subtitles (*.srt)")
         if path:
-            self.sub_engine.export_srt(path)
+            try:
+                self.sub_engine.export_srt(path)
+            except OSError as exc:
+                QMessageBox.warning(self, "Mawj", str(exc))
 
     def refresh_table(self):
         """Populate QTableWidget with items from SubtitleEngine."""

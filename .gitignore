@@ -65,3 +65,9 @@ secrets.*
 *.key
 *.pem
 
+
+# Release packaging outputs
+release/
+selftest.json
+installed-selftest.json
+mawj_crash.log

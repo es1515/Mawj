@@ -5,11 +5,20 @@ Fast Fourier Transform (FFT) analysis, frequency binning, and temporal smoothing
 """
 
 import os
-import subprocess
-import tempfile
+from typing import Optional
+
 import numpy as np
 import soundfile as sf
-from typing import Optional
+
+from mawj.core.tasks import ProgressReporter, ensure_reporter
+from mawj.utils.ffmpeg import probe_duration, run_ffmpeg
+from mawj.utils.paths import new_temp_path
+
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".flv", ".wmv", ".m4v"}
+
+
+def is_video_file(path: Optional[str]) -> bool:
+    return bool(path) and os.path.splitext(path)[1].lower() in VIDEO_EXTENSIONS
 
 
 class AudioProcessor:
@@ -17,6 +26,7 @@ class AudioProcessor:
 
     def __init__(self):
         self.file_path: Optional[str] = None
+        self.decoded_path: Optional[str] = None
         self.audio_data: Optional[np.ndarray] = None
         self.sample_rate: int = 44100
         self.duration: float = 0.0
@@ -36,61 +46,66 @@ class AudioProcessor:
         self._prev_spectrum: Optional[np.ndarray] = None
 
     @staticmethod
-    def extract_audio_from_video(video_path: str, output_wav_path: Optional[str] = None) -> str:
-        """
-        Extract audio track from video file using FFmpeg into a 16-bit WAV file.
-        """
+    def extract_audio_from_video(
+        video_path: str,
+        output_wav_path: Optional[str] = None,
+        reporter: Optional[ProgressReporter] = None,
+    ) -> str:
+        """Decode the audio track of any media file into a 16-bit 44.1 kHz WAV (with progress)."""
         if not os.path.exists(video_path):
-            raise FileNotFoundError(f"Video file not found: {video_path}")
+            raise FileNotFoundError(f"Media file not found: {video_path}")
 
         if output_wav_path is None:
-            temp_dir = tempfile.gettempdir()
-            base_name = os.path.splitext(os.path.basename(video_path))[0]
-            output_wav_path = os.path.join(temp_dir, f"{base_name}_audio.wav")
+            output_wav_path = new_temp_path(".wav", prefix="audio_")
 
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", video_path,
-            "-vn",
-            "-acodec", "pcm_s16le",
-            "-ar", "44100",
-            "-ac", "2",
-            output_wav_path
-        ]
-        
-        proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if proc.returncode != 0:
-            err_msg = proc.stderr.decode("utf-8", errors="replace")
-            raise RuntimeError(f"FFmpeg audio extraction failed: {err_msg}")
-
+        run_ffmpeg(
+            ["-i", video_path, "-vn", "-map", "0:a:0", "-acodec", "pcm_s16le",
+             "-ar", "44100", "-ac", "2", output_wav_path],
+            reporter=reporter,
+            duration=probe_duration(video_path),
+        )
+        if not os.path.exists(output_wav_path) or os.path.getsize(output_wav_path) == 0:
+            raise RuntimeError("No audio track could be extracted from this file.")
         return output_wav_path
 
-    def load_file(self, file_path: str) -> bool:
+    @staticmethod
+    def _soundfile_can_read(path: str) -> bool:
+        try:
+            sf.info(path)
+            return True
+        except Exception:
+            return False
+
+    def load_file(self, file_path: str, reporter: Optional[ProgressReporter] = None) -> bool:
         """
-        Load an audio or video file. If video, extracts audio first.
+        Load an audio or video file. Video files and formats libsndfile cannot
+        read (e.g. AAC/M4A) are decoded through FFmpeg first, with progress.
         """
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"File not found: {file_path}")
+        reporter = ensure_reporter(reporter)
 
-        ext = os.path.splitext(file_path)[1].lower()
-        video_extensions = {".mp4", ".mov", ".mkv", ".avi", ".webm", ".flv", ".wmv", ".m4v"}
-
+        needs_decode = is_video_file(file_path) or not self._soundfile_can_read(file_path)
+        stage_count = 2 if needs_decode else 1
         actual_audio_path = file_path
-        if ext in video_extensions:
-            actual_audio_path = self.extract_audio_from_video(file_path)
 
-        try:
-            # First try soundfile direct read
-            data, sr = sf.read(actual_audio_path, dtype="float32")
-        except Exception:
-            # Fallback to ffmpeg conversion to wav
-            actual_audio_path = self._convert_to_temp_wav(actual_audio_path)
-            data, sr = sf.read(actual_audio_path, dtype="float32")
+        if needs_decode:
+            key = "stage_extract_audio" if is_video_file(file_path) else "stage_decode_audio"
+            reporter.stage(key, 1, stage_count)
+            actual_audio_path = self.extract_audio_from_video(file_path, reporter=reporter)
+
+        reporter.stage("stage_analyze_audio", stage_count, stage_count)
+        reporter.busy()
+        data, sr = sf.read(actual_audio_path, dtype="float32", always_2d=False)
+        reporter.check_cancelled()
+
+        if data.size == 0:
+            raise ValueError("The file contains no audio samples.")
 
         # Convert stereo to mono for visualizer FFT analysis
-        if len(data.shape) > 1:
+        if data.ndim > 1:
             self.num_channels = data.shape[1]
-            mono_data = np.mean(data, axis=1)
+            mono_data = np.mean(data, axis=1, dtype=np.float32)
         else:
             self.num_channels = 1
             mono_data = data
@@ -99,23 +114,31 @@ class AudioProcessor:
         self.sample_rate = sr
         self.duration = len(mono_data) / float(sr)
         self.file_path = file_path
+        self.decoded_path = actual_audio_path
+        self._prev_spectrum = None
+        self.cached_frames = None
+        reporter.progress(1.0)
+        return True
+
+    def adopt(self, other: "AudioProcessor"):
+        """Take over audio loaded by another instance (used to load off the GUI thread)."""
+        self.audio_data = other.audio_data
+        self.sample_rate = other.sample_rate
+        self.duration = other.duration
+        self.num_channels = other.num_channels
+        self.file_path = other.file_path
+        self.decoded_path = other.decoded_path
         self._prev_spectrum = None
         self.cached_frames = None
 
-        return True
-
-    def _convert_to_temp_wav(self, file_path: str) -> str:
-        """Convert any audio format to uncompressed WAV via ffmpeg."""
-        temp_wav = os.path.join(tempfile.gettempdir(), f"mawj_tmp_{os.path.basename(file_path)}.wav")
-        cmd = [
-            "ffmpeg", "-y",
-            "-i", file_path,
-            "-acodec", "pcm_s16le",
-            "-ar", "44100",
-            temp_wav
-        ]
-        subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-        return temp_wav
+    def clear(self):
+        self.audio_data = None
+        self.sample_rate = 44100
+        self.duration = 0.0
+        self.file_path = None
+        self.decoded_path = None
+        self._prev_spectrum = None
+        self.cached_frames = None
 
     def get_spectrum_at_time(
         self,
@@ -208,7 +231,8 @@ class AudioProcessor:
         fps: int = 60,
         num_bars: int = 48,
         smoothness: float = 0.65,
-        progress_callback=None
+        progress_callback=None,
+        reporter: Optional[ProgressReporter] = None,
     ) -> np.ndarray:
         """
         Precompute all FFT visualizer frames for fast video rendering or scrubbing.
@@ -219,15 +243,19 @@ class AudioProcessor:
 
         total_frames = int(np.ceil(self.duration * fps))
         frames = np.zeros((total_frames, num_bars), dtype=np.float32)
-        
+
         self._prev_spectrum = None
-        step_report = max(1, total_frames // 20)
+        step_report = max(1, total_frames // 100)
 
         for i in range(total_frames):
             t = i / float(fps)
             frames[i] = self.get_spectrum_at_time(t, num_bars=num_bars, smoothness=smoothness)
-            if progress_callback and (i % step_report == 0 or i == total_frames - 1):
-                progress_callback(int((i + 1) / total_frames * 100))
+            if i % step_report == 0 or i == total_frames - 1:
+                if progress_callback:
+                    progress_callback(int((i + 1) / total_frames * 100))
+                if reporter is not None:
+                    reporter.check_cancelled()
+                    reporter.progress((i + 1) / total_frames, i + 1, total_frames, "frames")
 
         self.cached_fps = fps
         self.cached_bar_count = num_bars

@@ -1,225 +1,186 @@
-# Mawj (مَوْج)
-**Ultra-Fast Audio Visualizer & AI Subtitles Studio for Desktop**
+<div align="center">
 
+<img src="mawj/assets/logo.png" width="112" alt="Mawj logo">
+
+# Mawj (مَوْج)
+
+**Audio Visualizer & AI Subtitles Studio for Windows**
+**استوديو الموجات الصوتية والترجمة التلقائية بالذكاء الاصطناعي**
+
+Created by **[Eslam Ali (إسلام علي)](https://github.com/es1515)** · with the Mawj Contributors
+
+[![CI](https://github.com/es1515/Mawj/actions/workflows/ci.yml/badge.svg)](https://github.com/es1515/Mawj/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/es1515/Mawj?sort=semver)](https://github.com/es1515/Mawj/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Developer: Eslam Ali](https://img.shields.io/badge/Developer-Eslam%20Ali-blueviolet.svg)](#)
-[![Python: 3.10+](https://img.shields.io/badge/Python-3.10+-brightgreen.svg)](https://www.python.org/)
-[![GUI: PyQt6](https://img.shields.io/badge/GUI-PyQt6-darkviolet.svg)](https://riverbankcomputing.com/software/pyqt/)
-[![Speech-to-Text: Whisper AI](https://img.shields.io/badge/STT-Whisper%20AI%20Local-ff69b4.svg)](https://github.com/SYSTRAN/faster-whisper)
-[![Render: 60 FPS Ultra](https://img.shields.io/badge/Render-60%20FPS%20Ultra-cyan.svg)](https://ffmpeg.org/)
-[![Status: Production Ready](https://img.shields.io/badge/Status-Production%20Ready-success.svg)](#)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-brightgreen.svg)](https://www.python.org/)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#installation--التثبيت)
+
+</div>
 
 ---
 
 ## Overview / نظرة عامة
 
-**Mawj** is a cutting-edge desktop studio application built with Python and PyQt6 designed for content creators, musicians, podcasters, and video editors. It transforms any audio track or video into modern, high-definition 60 FPS audio visualizers with real-time waveform interaction, deep local Arabic speech recognition powered by Whisper AI, multiline word-wrapped subtitles, moving video overlays, and flexible aspect ratios.
+**Mawj** turns any song, podcast or video into a polished, shareable video: a
+60 FPS animated audio visualizer, automatic Arabic or English subtitles generated
+by a local Whisper AI model, and backgrounds from your own images or moving
+videos, in every social-media aspect ratio.
 
-**مَوْج** هو استوديو ديسكتوب عصري فائق السرعة والأداء مصمم لإنشاء موجات وأطياف صوتية احترافية متحركة بمعدل 60 إطاراً في الثانية. يتيح لك تحويل أي ملف صوتي أو فيديو إلى مقطع مرئي جذاب مع ترجمة تلقائية دقيقة للكلام مدعومة بمحرك الذكاء الاصطناعي المحلي (Whisper AI)، وكتابة الترجمة فوق الفيديوهات المتحركة، وتوافق كامل مع أبعاد منصات التواصل (تيك توك، ريلز، يوتيوب، وإنستغرام).
+**مَوْج** يحوّل أي ملف صوتي أو فيديو إلى مقطع احترافي جاهز للنشر: موجات صوتية
+متحركة بمعدل 60 إطاراً في الثانية، وترجمة تلقائية للكلام العربي أو الإنجليزي
+بنموذج Whisper يعمل محلياً على جهازك، مع خلفيات من صورك أو فيديوهاتك، وبكل
+أبعاد منصات التواصل (تيك توك، ريلز، يوتيوب، إنستغرام).
 
-### Author & Developer / المطور وحقوق الملكية
-- **Developer:** Eslam Ali (إسلام علي)
-- **Copyright:** © 2026 Eslam Ali. Released under the open-source MIT License.
-
----
-
-## Official Windows Setup Installer / مثبت البرنامج الرسمي
-
-Mawj comes with an official standalone Windows Setup Wizard matching the application's dark glassmorphic brand identity:
-
-- **Installer Executable:** `dist/Mawj_Setup.exe`
-- **Features of the Setup Wizard:**
-  - Modern frameless dark-glass interface with real-time bilingual support (العربية / English).
-  - Installs to `%LOCALAPPDATA%\Programs\Mawj` (requires no administrative elevation).
-  - Automatically creates **Desktop** and **Start Menu** shortcuts with multi-resolution brand icons.
-  - Registers the application in Windows Installed Apps ("Programs and Features") with an automated uninstaller.
-  - Option to launch Mawj immediately after setup finishes.
-- **Inno Setup Script:** An alternative Inno Setup compiler script is also provided at `installer/Mawj_Setup.iss`.
+> 📸 *Screenshots / GIF of the studio go here.*
 
 ---
 
-## Key Features / المميزات الرئيسية
+## Features / المميزات
 
-### 1. 7 Modern Waveform Spectrum Engines (محركات الموجات الصوتية السبعة)
-- **Neon Bars (أعمدة نيون):** Glowing equalizers with dynamic frequency response.
-- **Rounded EQ (أعمدة دائرية):** Sleek pill-shaped bars with soft rounded tops.
-- **Smooth Fluid Wave (منحنى مائي انسيابي):** Continuous cubic bezier wave with liquid fluidity.
-- **Radial Spectrum (طيف دائري نبضي):** 360-degree pulsating circular spectrum.
-- **Dual Horizon Mirror (أفق مزدوج متطابق):** Mirrored symmetrical horizon audio peaks.
-- **Particle Cloud (سحابة جزيئات صوتية):** Physics-inspired floating particle cloud reacting to beats.
-- **Cyberpunk Laser (خطوط ليزر سايبورغ):** Futuristic grid lines with sharp digital reflections.
-- **Waveform Toggle:** Option to easily enable or disable/hide the visualizer to export videos with only subtitles and background.
+### 🎵 7 visualizer engines · سبعة أشكال للموجات
+Neon Bars · Rounded EQ · Smooth Fluid Wave · Radial Spectrum · Dual Horizon Mirror ·
+Particle Cloud · Cyberpunk Laser. Drag the waveform directly on the live preview to
+place it, or turn it off to export subtitles only.
 
-### 2. Deep Local Arabic AI Speech-to-Text (استخراج النص والكلام بالذكاء الاصطناعي المحلي)
-- **Faster-Whisper Integration:** State-of-the-art OpenAI Whisper models running 100% locally on your machine with zero cloud dependence.
-- **Zero Dropped Words:** Powered by built-in **Silero VAD** (Voice Activity Detection), speech is never chopped blindly across fixed time slices. Words are preserved completely in their natural sentence context.
-- **Hardware Acceleration:** Automatic detection and utilization of NVIDIA CUDA GPU acceleration (`float16`) with seamless multi-threaded CPU fallback (`int8`).
-- **Deep Arabic Comprehension:** Includes contextual initial prompt to guarantee correct Arabic orthography (همزات، تاء مربوطة، تشكيل) and colloquial dialect understanding.
-- **Model Selection in UI:**
-  - `Base`: Fast and lightweight (~145 MB).
-  - `Small`: High accuracy, recommended for Arabic and dialects (~460 MB).
-  - `Medium`: Professional-grade linguistic comprehension (~1.5 GB).
-  - `Large-v3 Turbo`: State-of-the-art maximum accuracy (~1.6 GB).
-- **Cloud Fallback:** Optional toggle to Google Cloud Speech recognition.
-- **Word-Level Timestamps & Rhythm:** Automatically segments spoken sentences into rhythmic subtitle phrases (4 to 7 words) for optimal viewer readability.
+### 🗣️ Local AI speech-to-text · تفريغ الكلام بالذكاء الاصطناعي محلياً
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper) runs **on your device**:
+  NVIDIA CUDA when available, otherwise optimized CPU int8.
+- Silero voice-activity detection, an Arabic-aware prompt and word timestamps produce
+  readable 4–7-word subtitle lines.
+- Models: `Base` (~145 MB), `Small` (~460 MB, recommended for Arabic), `Medium` (~1.5 GB),
+  `Large-v3 Turbo` (~1.6 GB). Each one downloads **once** with a progress screen and
+  integrity check; after that transcription works offline.
+- Optional online Google Speech engine. It asks for your consent before any audio is uploaded.
+- Import / export **SRT** and **WebVTT**, and edit lines in the built-in table.
 
-### 3. Full Moving Video Background Overlay (الكتابة والرسم فوق فيديو متحرك)
-- Supports using animated video backgrounds (`.mp4`, `.mov`, `.mkv`, `.avi`, `.webm`).
-- Live video decoding during preview via `QVideoSink`.
-- Transparent ARGB visualizer and subtitle overlay composited onto the original moving video stream using FFmpeg's `filter_complex overlay` pipeline.
+### 🎬 Backgrounds, typography & export · الخلفيات والخطوط والتصدير
+- Image or **moving video** backgrounds (`.mp4 .mov .mkv .avi .webm`), composited with FFmpeg.
+- Subtitle styles: Clean, Glass Box, Neon Glow, Karaoke. Embedded Cairo font plus all
+  Windows fonts. Long lines wrap automatically.
+- Aspect ratios: Auto (match media), 16:9, 9:16, 1:1, 4:5, 21:9 at 720p, 1080p or 4K, 30/60 FPS.
 
-### 4. Multiline Subtitle Word-Wrapping (نزول الكلام الطويل لسطر جديد تلقائياً)
-- Subtitles automatically compute bounding width and wrap cleanly onto multiple centered lines within 85% of canvas width.
-- Support for multiple subtitle styles:
-  - Clean Minimalist
-  - Glassmorphic Box (translucent dark container)
-  - Neon Glow Outline
-  - Karaoke Word Highlight
+### ⏳ Progress you can see · شاشة تقدم لكل عملية
+Every long operation (loading media, downloading an AI model, transcribing, rendering,
+downloading an update) shows the current step, live percentage, MB and speed or frames
+rendered, elapsed time and time remaining. Each one has a **Cancel** button, and a
+cancelled export never leaves a broken file behind.
 
-### 5. Flexible Dynamic Aspect Ratio (أبعاد مرنة تلقائية ومخصصة)
-- **Auto (Match Image / Video):** Dynamically matches the resolution and aspect ratio of your uploaded background media without stretching.
-- **Standard Presets:**
-  - `16:9 Landscape` (YouTube, Desktop) - 1920x1080 / 4K / 720p
-  - `9:16 Portrait` (TikTok, Reels, Shorts) - 1080x1920
-  - `1:1 Square` (Instagram Feed) - 1080x1080
-  - `4:5 Portrait` (Instagram Post) - 1080x1350
-  - `21:9 Ultrawide` (Cinematic) - 2560x1080
+### 🔄 Secure automatic updates · تحديثات تلقائية آمنة
+Mawj checks GitHub Releases once a day and offers *Update now / Later / Skip*. The
+installer is downloaded over HTTPS from GitHub only and runs **only after its SHA-256
+checksum is verified**. Mawj then updates in place and restarts. Details are in [SECURITY.md](SECURITY.md).
 
-### 6. Interactive Canvas & Modern Dark UI (تصميم تفاعلي وعصري)
-- **Drag-and-Drop Placement:** Drag waveform or subtitles with your mouse directly in the live preview to position them anywhere.
-- **Custom Frameless Title Bar:** Sleek title bar with embedded logo, version badge, breathing room for media status, and window controls.
-- **Bilingual Support (العربية / English):** Instant language switching with dynamic RTL/LTR layout and default fonts (Cairo for Arabic, Segoe UI for English).
-- **Built-in Guide & Update Checker:** Modal dialog detailing app capabilities, usage steps, and automated GitHub release checking.
+### 🌍 Bilingual · ثنائي اللغة
+The whole interface is in Arabic (RTL) and English (LTR), and you can switch instantly.
 
 ---
 
-## Project Structure / هيكلية المشروع
+## Installation / التثبيت
+
+### Windows installer (recommended) · المثبّت الرسمي
+1. Download **`Mawj_Setup_vX.Y.Z.exe`** from the [latest release](https://github.com/es1515/Mawj/releases/latest).
+2. Run it and choose a location. Mawj always installs into its own `Mawj` folder and
+   needs no administrator rights.
+3. Launch Mawj from the Desktop or Start Menu. Future updates install from inside the app.
+
+A portable zip (`Mawj_vX.Y.Z_portable_win64.zip`) is also attached to every release.
+
+**Verify your download (optional):** compare the file's hash with `SHA256SUMS.txt`
+from the release, or check its signed build provenance:
+
+```powershell
+Get-FileHash .\Mawj_Setup_vX.Y.Z.exe -Algorithm SHA256
+gh attestation verify .\Mawj_Setup_vX.Y.Z.exe --repo es1515/Mawj
+```
+
+> Windows SmartScreen may warn about a new, unsigned app. Choose *More info → Run anyway*.
+
+### Run from source · التشغيل من الكود المصدري
+Requires Python 3.10+ (64-bit). FFmpeg is installed automatically via `imageio-ffmpeg`.
+
+```bash
+git clone https://github.com/es1515/Mawj.git
+cd Mawj
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # Windows PowerShell
+pip install -r requirements.txt -c constraints.txt
+python main.py
+```
+
+---
+
+## Privacy / الخصوصية
+
+- Audio analysis, Whisper transcription and video rendering run **entirely on your computer**.
+- Mawj connects to the internet only to download an AI model you selected (once, from
+  Hugging Face), to check for and download updates (GitHub), and to use Google Speech
+  if you choose it and confirm.
+- No telemetry, accounts or tracking. Logs stay local in `%LOCALAPPDATA%\Mawj\logs`.
+
+---
+
+## Development / التطوير
+
+```bash
+pip install -r requirements-dev.txt -c constraints.txt
+python -m pytest -q                       # unit, integration & GUI tests
+python -m pyflakes mawj main.py build_exe.py verify_pre_build.py tests installer scripts
+python verify_pre_build.py                # end-to-end pre-build verification
+python build_exe.py                       # -> dist/Mawj/Mawj.exe   (one-folder build)
+python installer/build_installer.py       # -> dist/Mawj_Setup.exe
+dist\Mawj\Mawj.exe --self-test            # headless health check of a build
+```
+
+Low on disk space? Set `MAWJ_BUILD_ROOT` (for example `$env:MAWJ_BUILD_ROOT = "F:\mawj-build"`) to write
+the ~1 GB of build output to another drive.
+
+Releases are fully automated: bump `mawj/__init__.py`, update `CHANGELOG.md`, push a
+`vX.Y.Z` tag, and GitHub Actions builds, tests and publishes. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Project structure
 
 ```text
 Mawj/
-├── main.py                  # Application entry point
-├── build_exe.py             # PyInstaller core application packaging script
-├── verify_pre_build.py      # End-to-end 21-point system verification suite
-├── pytest.ini               # Pytest configuration
-├── requirements.txt         # Production dependencies
-├── LICENSE                  # MIT Open-Source License (attributing Eslam Ali)
-├── README.md                # Comprehensive bilingual project documentation
+├── main.py                    # Entry point (+ --version, --self-test)
+├── build_exe.py               # PyInstaller one-folder build with version metadata
+├── verify_pre_build.py        # End-to-end pre-build verification
+├── requirements.txt           # Runtime dependencies
+├── requirements-dev.txt       # Test / build / audit tools
+├── constraints.txt            # Exact versions used for release builds
 ├── installer/
-│   ├── setup_wizard.py      # PyQt6 official Windows Setup Wizard
-│   ├── build_installer.py   # Compiles setup wizard into dist/Mawj_Setup.exe
-│   └── Mawj_Setup.iss       # Inno Setup compiler script
+│   ├── install_core.py        # Safe install / upgrade / uninstall engine
+│   ├── setup_wizard.py        # Branded bilingual setup wizard (GUI, --silent, --update)
+│   ├── build_installer.py     # Builds dist/Mawj_Setup.exe
+│   └── Mawj_Setup.iss         # Alternative Inno Setup script
 ├── mawj/
-│   ├── config.py            # Global settings, palettes, presets & translations
-│   ├── assets/              # Logos, multi-res ICO, and typography (Cairo.ttf)
+│   ├── __init__.py            # Version & authorship: single source of truth
+│   ├── config.py              # Settings, presets, Arabic/English strings
 │   ├── core/
-│   │   ├── audio_processor.py   # FFT spectrum & audio analysis engine
-│   │   ├── subtitle_engine.py   # Whisper AI STT, VAD & subtitle renderer
-│   │   ├── video_engine.py      # 60 FPS renderer & moving video overlay pipe
-│   │   └── video_player.py      # Hardware-accelerated synchronized video decoder
-│   ├── gui/
-│   │   ├── main_window.py       # Main application window & workspace
-│   │   ├── title_bar.py         # Custom frameless glass title bar
-│   │   ├── canvas_view.py       # Interactive preview canvas
-│   │   ├── controls_panel.py    # Media source & waveform customization
-│   │   ├── subtitle_panel.py    # Typography, Whisper models & subtitle editor
-│   │   ├── export_panel.py      # Video resolution, presets & export manager
-│   │   ├── about_dialog.py      # Guide & developer credits modal dialog
-│   │   ├── custom_widgets.py    # Non-native modern styled dropdowns
-│   │   └── theme.py             # Dynamic glassmorphic dark stylesheet (QSS)
-│   ├── utils/
-│   │   ├── asset_helper.py      # Cross-platform asset locator
-│   │   ├── font_loader.py       # Windows font discovery & Cairo registration
-│   │   ├── logo_generator.py    # Programmatic icon & asset generation
-│   │   └── updater.py           # GitHub Releases background update checker
-│   └── visualizers/             # 7 Modular waveform renderers
-└── tests/                   # Automated unit & integration tests (19 tests)
+│   │   ├── audio_processor.py # Media decoding, FFT spectrum
+│   │   ├── subtitle_engine.py # Whisper / Google STT, SRT/VTT, subtitle rendering
+│   │   ├── model_manager.py   # Verified Whisper model downloads
+│   │   ├── video_engine.py    # Frame renderer streaming into FFmpeg
+│   │   ├── video_player.py    # PyAV background video decoder
+│   │   └── tasks.py           # Progress reporting & cancellation
+│   ├── gui/                   # Main window, panels, progress screen, update UI, theme
+│   ├── utils/                 # FFmpeg runner, secure downloader, updater, paths, logging
+│   └── visualizers/           # 7 waveform renderers
+├── scripts/check_release.py   # Release consistency checks
+├── tests/                     # pytest suite
+└── .github/                   # CI, release, CodeQL, Dependabot, issue templates
 ```
 
 ---
 
-## Installation & Usage / التثبيت والاستخدام
+## Contributing / المساهمة
 
-### Method 1: Using the Official Windows Setup Installer (Recommended)
-1. Download `Mawj_Setup.exe` from the latest release or build it locally.
-2. Run `Mawj_Setup.exe`.
-3. Choose your desired install location and shortcuts preferences.
-4. Launch Mawj from the Desktop or Start Menu.
-
-### Method 2: Running from Source
-1. **Prerequisites:**
-   - Python 3.10+ (64-bit)
-   - FFmpeg installed and available on system `PATH` (`ffmpeg -version`).
-
-2. **Clone Repository:**
-   ```bash
-   git clone https://github.com/es1515/Mawj.git
-   cd Mawj
-   ```
-
-3. **Set Up Virtual Environment:**
-   ```bash
-   python -m venv .venv
-   # Windows PowerShell:
-   .\.venv\Scripts\Activate.ps1
-   # Linux / macOS:
-   source .venv/bin/activate
-   ```
-
-4. **Install Dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-5. **Run Application:**
-   ```bash
-   python main.py
-   ```
-
----
-
-## Verification & Testing / الفحوصات والاختبارات
-
-Run the automated test suite:
-```bash
-pytest tests -v
-```
-
-Run the complete 21-point pre-build verification:
-```bash
-python verify_pre_build.py
-```
-
-Run linter check (zero warnings policy):
-```bash
-pyflakes mawj main.py build_exe.py verify_pre_build.py tests installer
-```
-
----
-
-## Building Executables / بناء حزم التثبيت والملفات التنفيذية
-
-1. **Build Core Application (`dist/Mawj.exe`):**
-   ```bash
-   python build_exe.py
-   ```
-
-2. **Build Official Windows Setup Installer (`dist/Mawj_Setup.exe`):**
-   ```bash
-   python installer/build_installer.py
-   ```
-
----
-
-## Security & Privacy / الأمان والخصوصية
-
-Mawj is engineered with a strict **Privacy-First** architecture:
-- 100% of audio analysis, speech recognition, and video rendering executes offline on your local device.
-- No audio files, videos, or transcribed speech are uploaded to external servers.
-- Safe to publish and share publicly on GitHub with zero hardcoded API keys or credentials.
-
----
+Bug reports, translations, ideas and pull requests are welcome. Please read
+[CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md).
+Report security issues privately as described in [SECURITY.md](SECURITY.md).
 
 ## License / الترخيص
 
-This project is licensed under the **MIT License** - see the [LICENSE](LICENSE) file for full details.
-Developed with passion by **Eslam Ali (إسلام علي)**.
+**Mawj (مَوْج)** was created by **Eslam Ali (إسلام علي)**.
+Copyright © 2026 Eslam Ali and [Mawj Contributors](AUTHORS.md). Released under the [MIT License](LICENSE).
+If you reuse the code, keep the copyright notice. See [CITATION.cff](CITATION.cff) for how to cite the project.
+Third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

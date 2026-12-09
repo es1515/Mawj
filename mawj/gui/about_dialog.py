@@ -8,16 +8,16 @@ import os
 from PyQt6.QtCore import Qt, QUrl
 from PyQt6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QTabWidget, QWidget, QTextBrowser, QFrame
+    QTabWidget, QWidget, QTextBrowser, QFrame, QCheckBox
 )
 from PyQt6.QtGui import QPixmap, QDesktopServices
 
 from mawj.config import (
     APP_NAME, APP_VERSION, APP_SUBTITLE, APP_SUBTITLE_AR,
-    TRANSLATIONS, GITHUB_REPO_OWNER, GITHUB_REPO_NAME
+    TRANSLATIONS, GITHUB_REPO_URL
 )
+from mawj.gui.update_ui import UpdateCheckWorker, UpdatePreferences, start_update
 from mawj.utils.asset_helper import get_asset_path
-from mawj.utils.updater import UpdateCheckWorker
 
 
 class AboutDialog(QDialog):
@@ -68,14 +68,16 @@ class AboutDialog(QDialog):
         lbl_subtitle = QLabel(sub_text)
         lbl_subtitle.setStyleSheet("color: #94A3B8; font-size: 12px;")
 
-        # Developer Credit
-        dev_text = f"<b>{t['developed_by']}</b> (Copyright © 2026)"
-        lbl_dev = QLabel(dev_text)
+        # Creator credit (prominent) + project contributors
+        lbl_dev = QLabel(f"<b>{t['developed_by']}</b>")
         lbl_dev.setStyleSheet("color: #38BDF8; font-size: 12px; margin-top: 2px;")
+        lbl_copy = QLabel(t["copyright_line"])
+        lbl_copy.setStyleSheet("color: #64748B; font-size: 11px;")
 
         header_info.addWidget(lbl_app_name)
         header_info.addWidget(lbl_subtitle)
         header_info.addWidget(lbl_dev)
+        header_info.addWidget(lbl_copy)
         header.addLayout(header_info)
         header.addStretch()
 
@@ -117,17 +119,20 @@ class AboutDialog(QDialog):
         vbox_updates.setSpacing(12)
 
         lbl_up_desc = QLabel(
-            "<b>How updates work:</b> Mawj queries the official GitHub repository releases.<br>"
-            "When developer Eslam Ali publishes a new release, an update banner with a direct download button appears immediately."
+            "<b>How updates work:</b> Mawj checks the official GitHub releases of the project. "
+            "Updates are downloaded over HTTPS from GitHub only and installed <b>only after their "
+            "SHA-256 checksum is verified</b>, so a corrupted or tampered file is never run."
             if self.current_lang == "en" else
-            "<b>كيف تصلك التحديثات؟</b> يقوم مَوْج بالاتصال التلقائي بمستودع GitHub الرسمي وفحص أحدث إصدار منشور في Releases.<br>"
-            "فور قيام المطور <b>Eslam Ali</b> بنشر إصدار جديد أو مثبت أحدث، يظهر لك إشعار وزر مباشر لتحميل وتثبيت التحديث بضغطة واحدة."
+            "<b>كيف تصلك التحديثات؟</b> يفحص مَوْج الإصدارات الرسمية للمشروع على GitHub. "
+            "يتم تحميل التحديث عبر HTTPS من GitHub فقط، <b>ولا يُثبَّت إلا بعد التحقق من بصمة SHA-256</b> "
+            "الخاصة به، فلا يتم تشغيل أي ملف تالف أو معدَّل أبداً."
         )
         lbl_up_desc.setWordWrap(True)
         lbl_up_desc.setStyleSheet("color: #94A3B8; font-size: 12px; line-height: 1.6;")
         vbox_updates.addWidget(lbl_up_desc)
 
-        self.lbl_update_status = QLabel(f"Current version: v{APP_VERSION}" if self.current_lang == "en" else f"الإصدار الحالي: v{APP_VERSION}")
+        self.lbl_update_status = QLabel(t["current_version"].format(version=APP_VERSION))
+        self.lbl_update_status.setWordWrap(True)
         self.lbl_update_status.setStyleSheet("color: #00F2FE; font-weight: 600; font-size: 13px;")
         vbox_updates.addWidget(self.lbl_update_status)
 
@@ -143,11 +148,17 @@ class AboutDialog(QDialog):
         btn_row.addWidget(self.btn_visit_github)
         vbox_updates.addLayout(btn_row)
 
-        self.btn_download_update = QPushButton(t["download_update"])
+        self.btn_download_update = QPushButton(t["update_now"])
         self.btn_download_update.setObjectName("primaryButton")
         self.btn_download_update.setVisible(False)
-        self.btn_download_update.clicked.connect(self._open_download_url)
+        self.btn_download_update.clicked.connect(self._start_update)
         vbox_updates.addWidget(self.btn_download_update)
+
+        self._prefs = UpdatePreferences()
+        self.chk_auto_update = QCheckBox(t["update_auto_check"])
+        self.chk_auto_update.setChecked(self._prefs.auto_check)
+        self.chk_auto_update.toggled.connect(self._on_auto_check_toggled)
+        vbox_updates.addWidget(self.chk_auto_update)
 
         vbox_updates.addStretch()
         tabs.addTab(tab_updates, t["check_updates"])
@@ -220,33 +231,42 @@ class AboutDialog(QDialog):
     def _check_for_updates(self):
         t = TRANSLATIONS[self.current_lang]
         self.lbl_update_status.setText(t["checking_updates"])
+        self.lbl_update_status.setStyleSheet("color: #00F2FE; font-weight: 600;")
         self.btn_check_update.setEnabled(False)
+        self.btn_download_update.setVisible(False)
 
-        self._update_worker = UpdateCheckWorker()
-        self._update_worker.checkFinished.connect(self._on_update_result)
+        self._update_worker = UpdateCheckWorker(parent=self)
+        self._update_worker.resultReady.connect(self._on_update_result)
         self._update_worker.start()
 
-    def _on_update_result(self, has_update: bool, latest_v: str, notes: str, download_url: str, err: str):
+    def _on_update_result(self, result):
         t = TRANSLATIONS[self.current_lang]
         self.btn_check_update.setEnabled(True)
+        self._release = result.release
 
-        if err:
-            self.lbl_update_status.setText(f"{t['update_check_failed']} ({err})")
-            self.lbl_update_status.setStyleSheet("color: #F87171; font-weight: 600;")
-        elif has_update:
-            self.lbl_update_status.setText(t["update_available"].format(version=latest_v))
+        if result.status == "update_available":
+            self.lbl_update_status.setText(t["update_available"].format(version=result.release.version))
             self.lbl_update_status.setStyleSheet("color: #34D399; font-weight: 700; font-size: 14px;")
-            self._download_url = download_url
             self.btn_download_update.setVisible(True)
-        else:
+        elif result.status == "up_to_date":
             self.lbl_update_status.setText(t["up_to_date"].format(version=APP_VERSION))
             self.lbl_update_status.setStyleSheet("color: #00F2FE; font-weight: 600;")
+        elif result.status == "no_releases":
+            self.lbl_update_status.setText(t["update_no_releases"].format(version=APP_VERSION))
+            self.lbl_update_status.setStyleSheet("color: #94A3B8; font-weight: 600;")
+        elif result.status == "rate_limited":
+            self.lbl_update_status.setText(t["update_rate_limited"])
+            self.lbl_update_status.setStyleSheet("color: #FBBF24; font-weight: 600;")
+        else:
+            self.lbl_update_status.setText(f"{t['update_check_failed']} ({result.error})")
+            self.lbl_update_status.setStyleSheet("color: #F87171; font-weight: 600;")
 
-    def _open_download_url(self):
-        if hasattr(self, "_download_url") and self._download_url:
-            QDesktopServices.openUrl(QUrl(self._download_url))
+    def _start_update(self):
+        if getattr(self, "_release", None) is not None:
+            start_update(self, self._release, self.current_lang)
+
+    def _on_auto_check_toggled(self, checked: bool):
+        self._prefs.auto_check = checked
 
     def _open_github(self):
-        url = f"https://github.com/{GITHUB_REPO_OWNER}/{GITHUB_REPO_NAME}"
-        QDesktopServices.openUrl(QUrl(url))
-
+        QDesktopServices.openUrl(QUrl(GITHUB_REPO_URL))
