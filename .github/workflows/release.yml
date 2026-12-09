@@ -97,6 +97,8 @@ jobs:
           "version=$ver" >> $env:GITHUB_OUTPUT
 
       - name: Attest build provenance
+        # Free for public repositories (private ones need GitHub Enterprise)
+        if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
