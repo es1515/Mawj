@@ -8,7 +8,7 @@ pipeline) reads these values from here, so a release only needs one edit.
 Copyright (c) 2026 Eslam Ali and Mawj Contributors. Licensed under the MIT License.
 """
 
-__version__ = "1.2.0"
+__version__ = "1.2.1"
 __app_name__ = "Mawj"
 __app_name_ar__ = "مَوْج"
 __author__ = "Eslam Ali"

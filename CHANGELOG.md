@@ -6,6 +6,8 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-09
+
 ### Changed
 - New modern interface font: IBM Plex Sans Arabic, one matching family for Arabic and
   English across the app, the installer and the default subtitles (Cairo is still available).
@@ -62,5 +64,6 @@ First public open-source release.
 - Audio loading froze the interface for long files.
 - A cancelled or failed export left a broken partial video file behind.
 
-[Unreleased]: https://github.com/es1515/Mawj/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/es1515/Mawj/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/es1515/Mawj/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/es1515/Mawj/releases/tag/v1.2.0

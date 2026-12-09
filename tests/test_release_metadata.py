@@ -26,4 +26,6 @@ def test_license_names_creator_and_contributors():
 
 
 def test_changelog_has_release_notes():
-    assert "Uninstaller" in check_release.changelog_section(mawj.__version__)
+    notes = check_release.changelog_section(mawj.__version__)
+    assert "- " in notes
+    assert any(h in notes for h in ("### Added", "### Changed", "### Fixed"))
