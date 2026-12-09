@@ -120,3 +120,32 @@ def test_video_audio_extraction(synthetic_video):
     assert len(bars) == 16
     assert np.max(bars) > 0.0
 
+
+
+def test_spectrum_auto_gain_keeps_bars_moving():
+    """Loud masters must not pin every bar to the top; volume must not change the look."""
+    sr = 44100
+    t = np.arange(int(sr * 6)) / sr
+    rng = np.random.default_rng(3)
+    beat = t % 0.5
+    music = (np.sin(2 * np.pi * (50 + 80 * np.exp(-beat * 30)) * beat) * np.exp(-beat * 9)
+             + 0.4 * np.sin(2 * np.pi * 110 * t) + 0.2 * np.sin(2 * np.pi * 880 * t) * (np.sin(np.pi * t) > 0)
+             + 0.05 * rng.normal(size=t.size) * np.exp(-((t + 0.25) % 0.25) * 40))
+    loud = (music / np.abs(music).max() * 0.99).astype(np.float32)
+
+    def bars(audio):
+        proc = AudioProcessor()
+        proc.audio_data, proc.sample_rate, proc.duration = audio, sr, len(audio) / sr
+        out = []
+        for ts in np.linspace(0.3, 5.7, 30):
+            proc._prev_spectrum = None
+            out.append(proc.get_spectrum_at_time(ts, num_bars=48, smoothness=0.0))
+        return np.array(out)
+
+    v = bars(loud)
+    assert (v >= 0.98).mean() < 0.12           # was ~60% before automatic gain
+    assert v.std(axis=0).mean() > 0.08          # bars actually move over time
+    quiet = bars((loud * 0.03).astype(np.float32))
+    assert np.allclose(v, quiet, atol=0.03)     # 30 dB quieter file looks the same
+    silent = bars(np.zeros(sr * 2, dtype=np.float32))
+    assert silent.max() == 0.0                  # silence is never amplified into bars

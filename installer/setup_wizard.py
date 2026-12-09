@@ -25,6 +25,8 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QIcon, QPixmap, QFont
 
+UI_FONT = "IBM Plex Sans Arabic"
+
 # Setup Translations
 INSTALLER_TEXT = {
     "en": {
@@ -551,13 +553,9 @@ class SetupWizardWindow(QMainWindow):
         # Layout direction
         if lang == "ar":
             self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-            # Use Cairo if loaded
-            font = QFont("Cairo", 10)
-            self.setFont(font)
         else:
             self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-            font = QFont("Segoe UI", 10)
-            self.setFont(font)
+        self.setFont(QFont(UI_FONT, 10))
 
         self.setWindowTitle(t["title"])
         self.lbl_title_text.setText(t["title"])
@@ -733,13 +731,17 @@ def main():
 
     app = QApplication(sys.argv)
 
-    # Load Cairo Font if present
-    cairo_path = get_resource_path("mawj/assets/fonts/Cairo.ttf")
-    if not os.path.exists(cairo_path):
-        cairo_path = get_resource_path("assets/fonts/Cairo.ttf")
-    if os.path.exists(cairo_path):
-        from PyQt6.QtGui import QFontDatabase
-        QFontDatabase.addApplicationFont(cairo_path)
+    # Load the bundled interface fonts (IBM Plex Sans Arabic + Cairo)
+    from PyQt6.QtCore import QByteArray
+    from PyQt6.QtGui import QFontDatabase
+    import glob
+    for folder in (get_resource_path("mawj/assets/fonts"), get_resource_path("assets/fonts")):
+        if os.path.isdir(folder):
+            for ttf in sorted(glob.glob(os.path.join(folder, "*.ttf"))):
+                with open(ttf, "rb") as f:  # by bytes: works with non-ASCII install paths
+                    QFontDatabase.addApplicationFontFromData(QByteArray(f.read()))
+            break
+    app.setFont(QFont(UI_FONT, 10))
 
     win = SetupWizardWindow(update_mode=args.update, preset_dir=args.dir, wait_pid=args.wait_pid)
     win.show()

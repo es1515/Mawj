@@ -95,9 +95,20 @@ def run_self_test() -> int:
         win.close()
         return "MainWindow constructed"
 
+    def _fonts():
+        from PyQt6.QtGui import QFont, QFontInfo, QFontMetrics
+        from mawj.utils.font_loader import UI_FONT_FAMILY, init_custom_fonts
+        family = init_custom_fonts()
+        if family != UI_FONT_FAMILY or QFontInfo(QFont(family, 12)).family() != UI_FONT_FAMILY:
+            raise RuntimeError(f"bundled interface font not loaded (got {family!r})")
+        if not all(QFontMetrics(QFont(family, 12)).inFont(ch) for ch in "مَوْج Mawj"):
+            raise RuntimeError("interface font is missing Arabic or Latin glyphs")
+        return family
+
     check("ffmpeg", _ffmpeg)
     check("render", _render)
     check("whisper_engine", _whisper)
+    check("fonts", _fonts)
     check("gui", _gui)
     report["ok"] = all(c["ok"] for c in report["checks"].values())
     del app
@@ -143,7 +154,7 @@ def main():
         from mawj.gui.main_window import MainWindow
         from mawj.gui.theme import DARK_THEME_QSS
         from mawj.utils.asset_helper import get_asset_path
-        from mawj.utils.font_loader import init_custom_fonts, get_english_font
+        from mawj.utils.font_loader import init_custom_fonts, get_ui_font
 
         app = QApplication(sys.argv)
         app.setApplicationName(APP_NAME)
@@ -167,7 +178,7 @@ def main():
 
         # Initialize embedded fonts and set default English font
         init_custom_fonts()
-        app.setFont(get_english_font(10))
+        app.setFont(get_ui_font(10))
 
         window = MainWindow()
         window.show()

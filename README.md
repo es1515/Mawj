@@ -9,11 +9,16 @@
 
 Created by **[Eslam Ali (إسلام علي)](https://github.com/es1515)** · with the Mawj Contributors
 
+[![Latest release](https://img.shields.io/github/v/release/es1515/Mawj?sort=semver&color=00b4d8)](https://github.com/es1515/Mawj/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/es1515/Mawj/total?color=8b5cf6)](https://github.com/es1515/Mawj/releases)
 [![CI](https://github.com/es1515/Mawj/actions/workflows/ci.yml/badge.svg)](https://github.com/es1515/Mawj/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/es1515/Mawj?sort=semver)](https://github.com/es1515/Mawj/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-brightgreen.svg)](https://www.python.org/)
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](#installation--التثبيت)
+[![CodeQL](https://github.com/es1515/Mawj/actions/workflows/codeql.yml/badge.svg)](https://github.com/es1515/Mawj/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/github/license/es1515/Mawj?color=blue)](LICENSE)
+[![Platform: Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)](#installation--التثبيت)
+
+### [⬇️ Download for Windows · تحميل البرنامج](https://github.com/es1515/Mawj/releases/latest)
+
+<img src="docs/images/studio-ar.png" alt="Mawj studio in Arabic: live waveform preview with Arabic subtitles" width="900">
 
 </div>
 
@@ -31,7 +36,24 @@ videos, in every social-media aspect ratio.
 بنموذج Whisper يعمل محلياً على جهازك، مع خلفيات من صورك أو فيديوهاتك، وبكل
 أبعاد منصات التواصل (تيك توك، ريلز، يوتيوب، إنستغرام).
 
-> 📸 *Screenshots / GIF of the studio go here.*
+## Try it in 2 minutes / جرّبه في دقيقتين
+
+1. Download and run **`Mawj_Setup_v1.2.0.exe`** from [Releases](https://github.com/es1515/Mawj/releases/latest).
+2. Click **Audio File** and pick any song, voice note or video.
+3. Choose a waveform style, then drag it on the preview to place it.
+4. *(Optional)* In **Subtitles**, press **Auto Transcribe**. The AI model downloads once with a
+   progress screen, then everything runs offline on your PC.
+5. In **Export**, pick a size (YouTube, TikTok/Reels, Instagram…) and press **Render Video (MP4)**.
+
+١. حمّل **`Mawj_Setup_v1.2.0.exe`** من صفحة [الإصدارات](https://github.com/es1515/Mawj/releases/latest) وشغّله.
+٢. اضغط **رفع ملف صوت** واختر أي أغنية أو تسجيل أو فيديو.
+٣. اختر شكل الموجة واسحبها على المعاينة لمكانها.
+٤. *(اختياري)* من **الترجمة والخطوط** اضغط **توليد تلقائي للكلام**.
+٥. من **تصدير الفيديو** اختر المقاس واضغط **تصدير الفيديو النهائي (MP4)**.
+
+<p align="center">
+  <img src="docs/images/studio-en.png" alt="Mawj studio in English with the subtitles editor" width="900">
+</p>
 
 ---
 
@@ -40,7 +62,10 @@ videos, in every social-media aspect ratio.
 ### 🎵 7 visualizer engines · سبعة أشكال للموجات
 Neon Bars · Rounded EQ · Smooth Fluid Wave · Radial Spectrum · Dual Horizon Mirror ·
 Particle Cloud · Cyberpunk Laser. Drag the waveform directly on the live preview to
-place it, or turn it off to export subtitles only.
+place it, or turn it off to export subtitles only. Automatic gain keeps the bars lively
+for quiet recordings and loud masters alike.
+
+<p align="center"><img src="docs/images/visualizers.png" alt="The 7 Mawj visualizer styles" width="760"></p>
 
 ### 🗣️ Local AI speech-to-text · تفريغ الكلام بالذكاء الاصطناعي محلياً
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) runs **on your device**:
@@ -55,7 +80,8 @@ place it, or turn it off to export subtitles only.
 
 ### 🎬 Backgrounds, typography & export · الخلفيات والخطوط والتصدير
 - Image or **moving video** backgrounds (`.mp4 .mov .mkv .avi .webm`), composited with FFmpeg.
-- Subtitle styles: Clean, Glass Box, Neon Glow, Karaoke. Embedded Cairo font plus all
+- Subtitle styles: Clean, Glass Box, Neon Glow, Karaoke (right-to-left aware for Arabic).
+  Bundled modern [IBM Plex Sans Arabic](https://github.com/IBM/plex) and Cairo fonts plus all
   Windows fonts. Long lines wrap automatically.
 - Aspect ratios: Auto (match media), 16:9, 9:16, 1:1, 4:5, 21:9 at 720p, 1080p or 4K, 30/60 FPS.
 
@@ -64,6 +90,8 @@ Every long operation (loading media, downloading an AI model, transcribing, rend
 downloading an update) shows the current step, live percentage, MB and speed or frames
 rendered, elapsed time and time remaining. Each one has a **Cancel** button, and a
 cancelled export never leaves a broken file behind.
+
+<p align="center"><img src="docs/images/progress.png" alt="Progress screens in English and Arabic" width="760"></p>
 
 ### 🔄 Secure automatic updates · تحديثات تلقائية آمنة
 Mawj checks GitHub Releases once a day and offers *Update now / Later / Skip*. The

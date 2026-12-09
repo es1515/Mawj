@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QColor
 
-from mawj.config import TRANSLATIONS, SubtitleSettings
+from mawj.config import TRANSLATIONS, SubtitleSettings, ui_label
 from mawj.core.subtitle_engine import SubtitleEngine
 from mawj.utils.font_loader import get_available_fonts
 from mawj.gui.custom_widgets import ModernComboBox
@@ -392,7 +392,7 @@ class SubtitlePanel(QWidget):
         self.current_lang = lang
         t = TRANSLATIONS[lang]
 
-        self.group_main.setTitle(t["subtitles_section"])
+        self.group_main.setTitle(ui_label(t["subtitles_section"]))
         self.chk_enable.setText(t["enable_subtitles"])
         self.lbl_stt_engine.setText(t["stt_engine_label"])
         self.lbl_whisper_model.setText(t["whisper_model_label"])
@@ -447,19 +447,9 @@ class SubtitlePanel(QWidget):
             self.combo_style.setCurrentIndex(idx)
         self.combo_style.blockSignals(False)
 
-        self.group_table.setTitle(t["subtitles_section"])
+        self.group_table.setTitle(ui_label(t["subtitle_lines_section"]))
         self.btn_add_line.setText(f"+ {t['add_subtitle_line']}")
         self.btn_del_line.setText(f"- {t['delete_subtitle_line']}")
         self.table.setHorizontalHeaderLabels([t["sub_col_start"], t["sub_col_end"], t["sub_col_text"]])
 
-        # Align default subtitle font with active interface language
-        if hasattr(self, "combo_font"):
-            if lang == "ar" and self.combo_font.currentText() == "Segoe UI":
-                idx = self.combo_font.findText("Cairo")
-                if idx >= 0:
-                    self.combo_font.setCurrentIndex(idx)
-            elif lang == "en" and self.combo_font.currentText() == "Cairo":
-                idx = self.combo_font.findText("Segoe UI")
-                if idx >= 0:
-                    self.combo_font.setCurrentIndex(idx)
 

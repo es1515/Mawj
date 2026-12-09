@@ -127,3 +127,17 @@ def test_flexible_aspect_ratio_detection(qapp):
     assert window.canvas.virtual_height == 1080
 
 
+
+
+def test_labels_keep_ampersands_and_distinct_sections(qapp):
+    from mawj.gui.main_window import MainWindow
+    from mawj.config import SubtitleSettings, VisualizerSettings
+    window = MainWindow()
+    window.set_language("en")
+    assert window.btn_panel_guide.text().endswith("Guide && About")  # shown as "Guide & About"
+    panel = window.panel_subtitles
+    assert panel.group_main.title() != panel.group_table.title()
+    # Default subtitle position sits above the default (bottom) waveform band
+    vis = VisualizerSettings()
+    assert SubtitleSettings().pos_y < vis.pos_y - vis.height / 2
+    window.close()

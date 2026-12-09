@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QColor
 
 from mawj.config import (
-    TRANSLATIONS, WAVEFORM_STYLES, PRESET_GRADIENTS,
+    TRANSLATIONS, WAVEFORM_STYLES, PRESET_GRADIENTS, ui_label,
     VisualizerSettings
 )
 from mawj.gui.custom_widgets import ModernComboBox
@@ -340,7 +340,7 @@ class ControlsPanel(QWidget):
         if not hasattr(self, "_bg_file_name") or not self._bg_file_name:
             self.lbl_bg_status.setText(t["no_bg_loaded"])
 
-        self.group_waveform.setTitle(t["waveform_section"])
+        self.group_waveform.setTitle(ui_label(t["waveform_section"]))
         self.chk_enable_vis.setText(t["enable_waveform"])
         self.lbl_style.setText(t["style_label"])
         self.lbl_color.setText(t["preset_color_label"])
@@ -370,7 +370,7 @@ class ControlsPanel(QWidget):
             self.combo_color.setCurrentIndex(idx)
         self.combo_color.blockSignals(False)
 
-        self.group_pos.setTitle(t["waveform_pos_size"])
+        self.group_pos.setTitle(ui_label(t["waveform_pos_size"]))
         self.lbl_pos_x.setText(t["pos_x_label"])
         self.lbl_pos_y.setText(t["pos_y_label"])
         self.lbl_width.setText(t["width_label"])

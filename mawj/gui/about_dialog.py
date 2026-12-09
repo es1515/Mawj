@@ -186,7 +186,7 @@ class AboutDialog(QDialog):
                 <li><b>7 محركات للموجات الصوتية (60 FPS):</b> أعمدة نيون، دائرية، منحنى مائي انسيابي، طيف دائري، أفق متطابق، سحابة جزيئات، وخطوط ليزر.</li>
                 <li><b>أبعاد ونسب مرنة تلقائية:</b> مطابقة تلقائية لأبعاد صورتك بدون أي تمطيط أو تشويه، مع دعم (16:9, 9:16, 1:1, 4:5, 21:9).</li>
                 <li><b>توليد الترجمة التلقائي (AI Subtitles):</b> التعرف على الكلام الصوتي تلقائياً وتوليد مقاطع الترجمة بدقة أو استيراد ملفات SRT/VTT.</li>
-                <li><b>استوديو الخطوط والتايبوجرافي:</b> خط كايرو (Cairo) المدمج عالي الدقة، دعم كافة خطوط ويندوز، ألوان النص والتحديد، وتأثيرات كاريوكي ونيون.</li>
+                <li><b>استوديو الخطوط والتايبوجرافي:</b> خط IBM Plex Sans Arabic العصري المدمج (عربي وإنجليزي) مع خط Cairo، دعم كافة خطوط ويندوز، ألوان النص والتحديد، وتأثيرات كاريوكي ونيون.</li>
                 <li><b>سحب وتحديد مكاني تفاعلي:</b> يمكنك سحب الموجة أو النصوص بالفأرة مباشرة داخل المعاينة الحية.</li>
                 <li><b>تصدير فائق السرعة عبر FFmpeg:</b> إنتاج فيديوهات MP4 احترافية بدقة 1080p أو 4K وبمعدل 60 إطاراً في الثانية.</li>
             </ul>
@@ -198,7 +198,7 @@ class AboutDialog(QDialog):
                 <li><b>7 Waveform Spectrum Engines (60 FPS):</b> Neon Bars, Rounded EQ, Smooth Fluid Wave, Radial Spectrum, Dual Horizon, Particle Cloud, and Laser Grid.</li>
                 <li><b>Flexible Dynamic Dimensions:</b> Auto-adapts to your uploaded image resolution without stretching or distortion, plus presets (16:9, 9:16, 1:1, 4:5, 21:9).</li>
                 <li><b>AI Automated Speech-to-Text:</b> Automatic speech transcription into timed subtitle blocks with SRT/VTT import and export.</li>
-                <li><b>Typography & Styling Studio:</b> Embedded high-definition Cairo font, full Windows system fonts discovery, custom colors, strokes, and karaoke/glow styles.</li>
+                <li><b>Typography & Styling Studio:</b> Embedded modern IBM Plex Sans Arabic font (Arabic & English) plus Cairo, full Windows system fonts discovery, custom colors, strokes, and karaoke/glow styles.</li>
                 <li><b>Interactive Canvas:</b> Drag and drop the waveform or subtitles in real-time on the live preview canvas.</li>
                 <li><b>Hardware-Accelerated 60 FPS Export:</b> Ultra-fast asynchronous MP4 video rendering powered by FFmpeg.</li>
             </ul>
@@ -212,7 +212,7 @@ class AboutDialog(QDialog):
                 <li><b>١. اختيار الصوت أو الفيديو:</b> اضغط على <i>رفع ملف صوت</i> لاختيار ملف صوتي (MP3, WAV, FLAC...) أو <i>رفع فيديو</i> لاستخراج الصوت تلقائياً.</li>
                 <li><b>٢. اختيار الخلفية (اختياري):</b> اضغط <i>خلفية</i> لاختيار صورة أو فيديو؛ سيتعرف البرنامج تلقائياً على أبعاد صورتك ويطابق الشاشة معها دون مط.</li>
                 <li><b>٣. ضبط شكل الموجة:</b> اختر نمط الموجة، لوحة الألوان، وقم بسحب الموجة بالفأرة في شاشة المعاينة لوضعها في المكان المناسب.</li>
-                <li><b>٤. إضافة الترجمة والكلام (اختياري):</b> انتقل إلى تبويب <i>الترجمة والخطوط</i>، اضغط <i>توليد تلقائي للكلام</i> أو استورد ملف SRT، واختر خط Cairo أو خطك المفضل ولون النص.</li>
+                <li><b>٤. إضافة الترجمة والكلام (اختياري):</b> انتقل إلى تبويب <i>الترجمة والخطوط</i>، اضغط <i>توليد تلقائي للكلام</i> أو استورد ملف SRT، واختر خط IBM Plex Sans Arabic أو خطك المفضل ولون النص.</li>
                 <li><b>٥. تصدير الفيديو:</b> انتقل لتبويب <i>تصدير الفيديو</i>، حدد الجودة (1080p أو 4K) ومعدل الإطارات (60 FPS)، ثم اضغط <i>تصدير الفيديو النهائي</i>!</li>
             </ol>
             """

@@ -6,6 +6,18 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- New modern interface font: IBM Plex Sans Arabic, one matching family for Arabic and
+  English across the app, the installer and the default subtitles (Cairo is still available).
+- Waveforms use automatic gain per track: loud masters no longer pin every bar to the top,
+  and quiet recordings move just as much. Default subtitles sit above the waveform.
+
+### Fixed
+- Karaoke subtitles showed Arabic words in reverse order.
+- Bundled fonts failed to load when the install path contained non-ASCII (e.g. Arabic) characters.
+- "&" disappeared from some buttons and section titles; the subtitle line editor had a duplicate title.
+- GitHub now detects the project license as MIT; added the font licenses (OFL) next to the fonts.
+
 ## [1.2.0] - 2026-12-09
 
 First public open-source release.

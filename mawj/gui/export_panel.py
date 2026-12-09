@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QDesktopServices
 
 from mawj.config import (
-    TRANSLATIONS, ASPECT_RATIOS, ExportSettings,
+    TRANSLATIONS, ASPECT_RATIOS, ExportSettings, ui_label,
     VisualizerSettings, SubtitleSettings
 )
 from mawj.core.audio_processor import AudioProcessor
@@ -298,7 +298,7 @@ class ExportPanel(QWidget):
         self.current_lang = lang
         t = TRANSLATIONS[lang]
 
-        self.group_specs.setTitle(t["export_section"])
+        self.group_specs.setTitle(ui_label(t["export_section"]))
         self.lbl_aspect.setText(t["aspect_ratio_label"])
         self.lbl_fps.setText(t["fps_label"])
         self.lbl_res.setText(t["resolution_label"])

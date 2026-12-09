@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import threading
+import unicodedata
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -400,6 +401,35 @@ class SubtitleEngine:
                 pass
 
     @staticmethod
+    def is_rtl_text(text: str) -> bool:
+        """True when the first strong-direction character is Arabic/Hebrew (right-to-left)."""
+        for ch in text:
+            bidi = unicodedata.bidirectional(ch)
+            if bidi in ("R", "AL"):
+                return True
+            if bidi == "L":
+                return False
+        return False
+
+    @staticmethod
+    def karaoke_word_positions(words: List[str], advances: List[float], space: float,
+                               line_x: float, line_w: float, rtl: bool) -> List[float]:
+        """Left x of each word (in reading order) so karaoke lines read correctly in RTL and LTR."""
+        xs = []
+        if rtl:
+            x = line_x + line_w
+            for adv in advances:
+                x -= adv
+                xs.append(x)
+                x -= space
+        else:
+            x = line_x
+            for adv in advances:
+                xs.append(x)
+                x += adv + space
+        return xs
+
+    @staticmethod
     def wrap_text(text: str, metrics: QFontMetrics, max_width: float) -> List[str]:
         """Wrap text into multiple lines so that no line exceeds max_width."""
         lines = []
@@ -494,12 +524,13 @@ class SubtitleEngine:
             if settings.style == "sub_style_karaoke" and active_word_idx >= 0:
                 # Render line word-by-word with karaoke highlight
                 words_in_line = line.split()
-                curr_w_x = line_x
-                for w in words_in_line:
-                    w_token = w + " "
-                    w_adv = float(metrics.horizontalAdvance(w_token))
+                advances = [float(metrics.horizontalAdvance(w)) for w in words_in_line]
+                xs = self.karaoke_word_positions(
+                    words_in_line, advances, float(metrics.horizontalAdvance(" ")),
+                    line_x, line_w, self.is_rtl_text(line))
+                for w, w_x in zip(words_in_line, xs):
                     w_path = QPainterPath()
-                    w_path.addText(curr_w_x, baseline_y, font, w_token)
+                    w_path.addText(w_x, baseline_y, font, w)
 
                     if settings.stroke_width > 0:
                         pen = QPen(QColor(settings.stroke_color), settings.stroke_width * 2)
@@ -511,7 +542,6 @@ class SubtitleEngine:
                     else:
                         painter.fillPath(w_path, QBrush(QColor(settings.text_color)))
 
-                    curr_w_x += w_adv
                     word_counter += 1
             else:
                 line_path = QPainterPath()

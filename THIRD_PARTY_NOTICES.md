@@ -18,7 +18,8 @@ its respective authors.
 | [python-soundfile](https://github.com/bastibe/python-soundfile) / libsndfile | Audio file reading | BSD-3-Clause / LGPL-2.1 |
 | [Pillow](https://python-pillow.org/) | Icon generation | MIT-CMU (HPND) |
 | [SpeechRecognition](https://github.com/Uberi/speech_recognition) | Optional online Google Speech engine | BSD-3-Clause |
-| [Cairo font](https://github.com/Gue3bara/Cairo) | Arabic typography | SIL Open Font License 1.1 |
+| [IBM Plex Sans Arabic](https://github.com/IBM/plex) (© IBM Corp., Reserved Font Name "Plex") | Interface and default subtitle font | SIL Open Font License 1.1 (`mawj/assets/fonts/OFL-IBMPlexSansArabic.txt`) |
+| [Cairo font](https://github.com/Gue3bara/Cairo) | Alternative subtitle font | SIL Open Font License 1.1 (`mawj/assets/fonts/OFL-Cairo.txt`) |
 | [PyInstaller](https://pyinstaller.org/) bootloader | Packaging | GPL v2 with bootloader exception |
 
 ## Notes on GPL components

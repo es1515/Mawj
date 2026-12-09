@@ -44,6 +44,7 @@ class AudioProcessor:
         
         # Internal state for dynamic smoothing
         self._prev_spectrum: Optional[np.ndarray] = None
+        self._ref_db: Optional[float] = None
 
     @staticmethod
     def extract_audio_from_video(
@@ -116,6 +117,7 @@ class AudioProcessor:
         self.file_path = file_path
         self.decoded_path = actual_audio_path
         self._prev_spectrum = None
+        self._ref_db = None
         self.cached_frames = None
         reporter.progress(1.0)
         return True
@@ -129,6 +131,7 @@ class AudioProcessor:
         self.file_path = other.file_path
         self.decoded_path = other.decoded_path
         self._prev_spectrum = None
+        self._ref_db = None
         self.cached_frames = None
 
     def clear(self):
@@ -138,21 +141,15 @@ class AudioProcessor:
         self.file_path = None
         self.decoded_path = None
         self._prev_spectrum = None
+        self._ref_db = None
         self.cached_frames = None
 
-    def get_spectrum_at_time(
-        self,
-        time_sec: float,
-        num_bars: int = 48,
-        smoothness: float = 0.65
-    ) -> np.ndarray:
-        """
-        Compute frequency band magnitudes at a given timestamp in seconds.
-        Returns a 1D float array of shape (num_bars,) with values between 0.0 and 1.0.
-        """
-        if self.audio_data is None or len(self.audio_data) == 0:
-            return np.zeros(num_bars, dtype=np.float32)
+    # Bars span this many dB below the track's loud reference level
+    DYNAMIC_RANGE_DB = 60.0
+    REFERENCE_PERCENTILE = 95.0
 
+    def _band_db(self, time_sec: float, num_bars: int) -> np.ndarray:
+        """Raw (un-normalized) loudness in dB of each logarithmic frequency band at time_sec."""
         center_idx = int(time_sec * self.sample_rate)
         half_fft = self.fft_size // 2
         start_idx = center_idx - half_fft
@@ -171,7 +168,7 @@ class AudioProcessor:
             copy_len = valid_end - start_idx
             chunk[:copy_len] = self.audio_data[start_idx:valid_end]
         elif start_idx >= total_len:
-            return np.zeros(num_bars, dtype=np.float32)
+            return np.full(num_bars, -120.0, dtype=np.float64)
 
         # Apply Hanning window
         windowed = chunk * self.window
@@ -203,11 +200,40 @@ class AudioProcessor:
             high_boost = 1.0 + (freq_center / 3000.0) * 1.5
             raw_bars[i] = bar_mag * high_boost
 
-        # Logarithmic decibel compression and normalization
-        # Dynamic range from -60 dB to 0 dB
-        eps = 1e-6
-        db = 20 * np.log10(np.maximum(raw_bars, eps))
-        norm_bars = np.clip((db + 55.0) / 55.0, 0.0, 1.0)
+        return 20.0 * np.log10(np.maximum(raw_bars.astype(np.float64), 1e-6))
+
+    def _reference_db(self) -> float:
+        """Loud reference level of the whole track (cached), sampled across its duration."""
+        if self._ref_db is None:
+            if self.audio_data is None or self.duration <= 0:
+                return 0.0
+            times = np.linspace(0.0, self.duration, num=min(240, max(8, int(self.duration * 8))), endpoint=False)
+            levels = np.concatenate([self._band_db(t, 48) for t in times])
+            audible = levels[levels > -100.0]
+            ref = float(np.percentile(audible, self.REFERENCE_PERCENTILE)) if audible.size else 0.0
+            # Never amplify near-silence into full-height bars
+            self._ref_db = max(ref, -10.0)
+        return self._ref_db
+
+    def get_spectrum_at_time(
+        self,
+        time_sec: float,
+        num_bars: int = 48,
+        smoothness: float = 0.65
+    ) -> np.ndarray:
+        """
+        Compute frequency band magnitudes at a given timestamp in seconds.
+        Returns a 1D float array of shape (num_bars,) with values between 0.0 and 1.0.
+        """
+        if self.audio_data is None or len(self.audio_data) == 0:
+            return np.zeros(num_bars, dtype=np.float32)
+
+        # Automatic gain: map each track's own loudness range onto the bar height, so loud
+        # masters don't pin every bar to the top and quiet recordings still move.
+        db = self._band_db(time_sec, num_bars)
+        ref_db = self._reference_db()
+        floor_db = ref_db - self.DYNAMIC_RANGE_DB
+        norm_bars = np.clip((db - floor_db) / self.DYNAMIC_RANGE_DB, 0.0, 1.0).astype(np.float32)
 
         # Temporal smoothing (Attack / Decay)
         if self._prev_spectrum is None or len(self._prev_spectrum) != num_bars:

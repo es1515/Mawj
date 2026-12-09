@@ -76,6 +76,11 @@ WAVEFORM_STYLES = [
     ("laser_grid", "Cyberpunk Laser", "خطوط ليزر سايبورغ"),
 ]
 
+def ui_label(text: str) -> str:
+    """Escape '&' for buttons, tabs and group titles, where Qt would turn it into a shortcut marker."""
+    return text.replace("&", "&&")
+
+
 # Complete Bilingual Translations (Arabic RTL & English LTR)
 TRANSLATIONS = {
     "en": {
@@ -104,6 +109,7 @@ TRANSLATIONS = {
         "align_center": "Center",
         "align_top": "Top",
         "subtitles_section": "4. Subtitles & Typography",
+        "subtitle_lines_section": "Subtitle Lines & Timing",
         "enable_subtitles": "Enable Subtitles Overlay",
         "stt_engine_label": "STT Engine:",
         "engine_whisper": "Whisper AI (Local / Deep Arabic)",
@@ -194,7 +200,8 @@ TRANSLATIONS = {
         "align_bottom": "أسفل",
         "align_center": "وسط",
         "align_top": "أعلى",
-        "subtitles_section": "٤. الصب تايتلز والخطوط والكلام",
+        "subtitles_section": "٤. الترجمة والخطوط",
+        "subtitle_lines_section": "سطور الترجمة وتوقيتها",
         "enable_subtitles": "تفعيل ظهور الترجمة (Subtitles)",
         "stt_engine_label": "محرك استخراج الكلام:",
         "engine_whisper": "Whisper AI (محلي بالذكاء الاصطناعي - دقة فائقة)",
@@ -384,7 +391,7 @@ class VisualizerSettings:
 class SubtitleSettings:
     """Settings controlling subtitles rendering."""
     enabled: bool = True
-    font_family: str = "Cairo"
+    font_family: str = "IBM Plex Sans Arabic"
     font_size: int = 36
     font_bold: bool = True
     text_color: str = "#FFFFFF"
@@ -392,7 +399,7 @@ class SubtitleSettings:
     stroke_width: int = 3
     box_color: str = "#00000088"
     style: str = "sub_style_boxed"
-    pos_y: float = 88.0  # Near bottom Y percent
+    pos_y: float = 62.0  # Above the waveform (which sits at the bottom) so they never overlap
     stt_engine: str = "whisper"  # "whisper" or "google"
     whisper_model: str = "small"  # "base", "small", "medium", "large-v3-turbo"
 

@@ -17,7 +17,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput, QVideoSink, QVideoFrame
 
 from mawj.config import (
-    APP_NAME, APP_SUBTITLE,
+    APP_NAME, APP_SUBTITLE, ui_label,
     TRANSLATIONS, VisualizerSettings, SubtitleSettings
 )
 from mawj.core.audio_processor import AudioProcessor, is_video_file
@@ -30,7 +30,7 @@ from mawj.gui.export_panel import ExportPanel
 from mawj.gui.theme import get_theme_qss
 from mawj.gui.progress_dialog import run_with_progress
 from mawj.utils.asset_helper import get_asset_path
-from mawj.utils.font_loader import get_arabic_font, get_english_font, init_custom_fonts
+from mawj.utils.font_loader import get_ui_font, init_custom_fonts, ui_font_family
 
 log = logging.getLogger(__name__)
 
@@ -154,7 +154,7 @@ class MainWindow(QMainWindow):
         self.slider_time.sliderMoved.connect(self._on_seek_moved)
 
         self.lbl_time = QLabel("00:00 / 00:00")
-        self.lbl_time.setStyleSheet("font-family: monospace; font-size: 12px; color: #00F2FE;")
+        self.lbl_time.setStyleSheet("font-family: 'Cascadia Mono', 'Consolas', monospace; font-size: 12px; color: #00F2FE;")
 
         play_layout.addWidget(self.btn_play)
         play_layout.addWidget(self.btn_stop)
@@ -251,27 +251,27 @@ class MainWindow(QMainWindow):
         self.current_lang = lang
         t = TRANSLATIONS[lang]
 
-        # Layout direction and dynamic font switching (Cairo for Arabic, Segoe UI for English)
+        # Layout direction; one matching font family (IBM Plex Sans Arabic) for both languages
         app = QApplication.instance()
         if lang == "ar":
             if app:
-                app.setStyleSheet(get_theme_qss("Cairo"))
-                app.setFont(get_arabic_font(10))
+                app.setStyleSheet(get_theme_qss(ui_font_family()))
+                app.setFont(get_ui_font(10))
             QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
             self.tab_widget.setTabText(0, "شكل الموجة")
             self.tab_widget.setTabText(1, "الترجمة والخطوط")
             self.tab_widget.setTabText(2, "تصدير الفيديو")
         else:
             if app:
-                app.setStyleSheet(get_theme_qss("Segoe UI"))
-                app.setFont(get_english_font(10))
+                app.setStyleSheet(get_theme_qss(ui_font_family()))
+                app.setFont(get_ui_font(10))
             QApplication.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
             self.tab_widget.setTabText(0, "Waveform")
             self.tab_widget.setTabText(1, "Subtitles")
             self.tab_widget.setTabText(2, "Export")
 
         if hasattr(self, "btn_panel_guide"):
-            self.btn_panel_guide.setText("📖 " + t["guide_button"])
+            self.btn_panel_guide.setText("📖 " + ui_label(t["guide_button"]))
         if hasattr(self, "btn_panel_updates"):
             self.btn_panel_updates.setText("🔄 " + t["check_updates"])
 

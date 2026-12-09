@@ -111,3 +111,26 @@ def test_whisper_engine_configuration():
     assert settings.whisper_model == "small"
 
 
+
+
+def test_karaoke_lays_out_arabic_right_to_left():
+    from mawj.core.subtitle_engine import SubtitleEngine as SE
+    assert SE.is_rtl_text("أهلاً بكم في مَوْج") and not SE.is_rtl_text("Hello Mawj")
+    assert SE.is_rtl_text("123 مرحبا")  # leading digits are neutral
+    adv = [50.0, 30.0, 40.0]
+    rtl = SE.karaoke_word_positions(["أهلاً", "بكم", "مَوْج"], adv, 10.0, 100.0, 140.0, rtl=True)
+    assert rtl == [190.0, 150.0, 100.0]          # first word is the right-most
+    ltr = SE.karaoke_word_positions(["Hello", "to", "Mawj"], adv, 10.0, 100.0, 140.0, rtl=False)
+    assert ltr == [100.0, 160.0, 200.0]
+
+
+def test_bundled_ui_font_supports_arabic_and_latin(qapp):
+    from PyQt6.QtGui import QFont, QFontInfo, QFontMetrics
+    from mawj.utils.font_loader import UI_FONT_FAMILY, init_custom_fonts
+    assert init_custom_fonts() == UI_FONT_FAMILY
+    font = QFont(UI_FONT_FAMILY, 20)
+    assert QFontInfo(font).family() == UI_FONT_FAMILY
+    metrics = QFontMetrics(font)
+    assert all(metrics.inFont(ch) for ch in "مَوْج Mawj 0123")
+    bold = QFont(UI_FONT_FAMILY, 20); bold.setBold(True)
+    assert QFontMetrics(bold).horizontalAdvance("Mawj") > metrics.horizontalAdvance("Mawj")

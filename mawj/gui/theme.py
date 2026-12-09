@@ -8,7 +8,7 @@ _THEME_TEMPLATE = """
 /* Base Widget Typography and Palette */
 QWidget {
     color: #E2E8F0;
-    font-family: '__FONT_FAMILY__', 'Cairo', 'Segoe UI', 'Tahoma', sans-serif;
+    font-family: '__FONT_FAMILY__', 'IBM Plex Sans Arabic', 'Segoe UI', 'Tahoma', sans-serif;
     font-size: 13px;
     selection-background-color: #00F2FE;
     selection-color: #0D0E15;
