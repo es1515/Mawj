@@ -11,7 +11,7 @@ onnxruntime==1.31.1
 pillow==13.0.0
 pyflakes==4.1.0
 pyinstaller==6.22.3
-pyinstaller-hooks-contrib==2026.9
+pyinstaller-hooks-contrib==2026.11
 PyQt6==6.12.1
 PyQt6-Qt6==6.12.0
 pytest==9.2.0
