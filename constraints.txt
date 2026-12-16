@@ -1,5 +1,5 @@
 # Exact versions verified for official release builds (pip install -r requirements-dev.txt -c constraints.txt).
-av==13.1.0
+av==19.1.0
 certifi==2026.11.20
 cffi==2.1.1
 ctranslate2==4.9.2
